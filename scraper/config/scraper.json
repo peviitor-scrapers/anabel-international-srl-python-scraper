@@ -1,0 +1,9 @@
+{
+  "source": "anabel-knitwear.com",
+  "apiBase": "https://anabel-knitwear.com",
+  "apiPath": "/wp-json/wp/v2/pages?slug=careers",
+  "careersUrl": "https://anabel-knitwear.com/careers/",
+  "jobDetailsPrefix": "https://anabel-knitwear.com/careers/",
+  "maxAgeDays": 180,
+  "userAgent": "job_seeker_ro_spider"
+}
