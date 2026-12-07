@@ -8,7 +8,7 @@
 | Brand | ANABEL INTERNATIONAL |
 | Website | https://anabel-knitwear.com |
 | Career | https://anabel-knitwear.com/careers/ |
-| LastScraped | 2026-12-05 |
+| LastScraped | 2026-12-07 |
 
 ## Jobs (2)
 
@@ -27,4 +27,4 @@
 - **Status**: scraped
 
 ---
-_Generated at 2026-12-05T15:25:58Z_
+_Generated at 2026-12-07T18:54:34Z_
