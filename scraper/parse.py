@@ -83,10 +83,12 @@ ROMANIAN_CITIES = [
 _CITY_SET = {c.lower() for c in ROMANIAN_CITIES}
 
 
-def validate_ro_locations(locations: list[str] | None) -> list[str]:
+def validate_ro_locations(locations: list[str] | None,
+                          fallback: tuple[str, ...] = ("România",)) -> list[str]:
     """Filters a job's location list down to entries that are either a bare
     "românia"/"romania" or a known Romanian city, normalizing the country
-    name's casing, and falls back to ``["România"]`` when nothing survives.
+    name's casing, and falls back to ``fallback`` (default ``["România"]``;
+    pass ``()`` to leave the location empty) when nothing survives.
     Port of scraper-js's ``transformJobsForSOLR`` location step -- without
     it, any location that doesn't exactly match the allowlist (or is simply
     missing) silently uploads as-is or gets dropped instead of degrading to
@@ -98,7 +100,7 @@ def validate_ro_locations(locations: list[str] | None) -> list[str]:
             valid.append("România")
         elif lower in _CITY_SET:
             valid.append(loc)
-    return valid or ["România"]
+    return valid or list(fallback)
 
 
 def normalize_workmode(workmode: str | None) -> str | None:
@@ -256,6 +258,9 @@ _ROMANIAN_CITY_RE = re.compile(
 )
 
 
+_REMOTE_RE = re.compile(r"\b(remote|la distan[tț][aă]|work from home)\b", re.I)
+
+
 def _plain_text(fragment: str) -> str:
     import html as _html
     return _html.unescape(" ".join(re.sub(r"<[^>]+>", " ", fragment).split())).strip()
@@ -294,11 +299,16 @@ def find_openings(content: str | None, marker: str, careers_prefix: str,
 
         end = matches[index + 1].start() if index + 1 < len(matches) else len(section)
         card_text = _plain_text(section[match.end():end])
-        location = list(default_location)
-        city = _ROMANIAN_CITY_RE.search(card_text)
-        if city:
-            location = [city.group(1).strip()]
-        jobs.append({"url": url, "title": title, "location": location})
+        job = {"url": url, "title": title}
+        if _REMOTE_RE.search(card_text):
+            # Remote job: no place to give. Location stays empty on purpose.
+            job["location"] = []
+            job["workmode"] = "remote"
+        else:
+            # On-site: city from the card, else the company's seat.
+            city = _ROMANIAN_CITY_RE.search(card_text)
+            job["location"] = [city.group(1).strip()] if city else list(default_location)
+        jobs.append(job)
 
     if not jobs and "apply now" in section.lower():
         return None

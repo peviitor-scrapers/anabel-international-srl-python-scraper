@@ -137,7 +137,7 @@ def scrape_careers() -> list[dict]:
             "aborting without uploading or deleting anything."
         )
     jobs = [
-        {**o, "workmode": scraper["defaultWorkmode"], "source": _CAREERS_SOURCE}
+        {**o, "workmode": o.get("workmode") or scraper["defaultWorkmode"], "source": _CAREERS_SOURCE}
         for o in openings
     ]
     log.info("found %d jobs on %s", len(jobs), _CAREERS_SOURCE)
@@ -223,7 +223,8 @@ def _to_job_model(raw: dict, cif: str, company_name: str) -> dict:
         "title": raw["title"],
         "company": company_name,
         "cif": cif,
-        "location": validate_ro_locations(raw.get("location")),
+        # No "România" fallback: a location the page does not give stays empty.
+        "location": validate_ro_locations(raw.get("location"), fallback=()) or None,
         "workmode": normalize_workmode(raw.get("workmode")),
         "expirationdate": raw.get("expirationdate") or None,
         "date": iso_z(datetime.now(timezone.utc)),

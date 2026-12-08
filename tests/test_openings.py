@@ -107,3 +107,29 @@ def test_scrape_careers_raises_on_api_error():
         m.get(cfg["sources"]["openingsApi"], status_code=500)
         with pytest.raises(Exception):
             main.scrape_careers()
+
+
+class TestLocationRule:
+    """Remote -> empty location. On-site -> city from card, else company seat. Never 'România'."""
+
+    PAGE = (
+        "<p>Current openings</p>"
+        "<h4>Operator</h4><p>Oradea, Romania</p>"
+        "<h4>Contabil</h4><p>Program normal</p>"
+        "<h4>Designer</h4><p>Remote position</p>"
+    )
+
+    def test_rule(self):
+        from scraper.parse import find_openings
+        jobs = {j["title"]: j for j in find_openings(self.PAGE, "current openings", "https://x/careers/", ["Oradea"])}
+        assert jobs["Operator"]["location"] == ["Oradea"]
+        assert jobs["Contabil"]["location"] == ["Oradea"]
+        assert jobs["Designer"]["location"] == []
+        assert jobs["Designer"]["workmode"] == "remote"
+
+    def test_model_never_romania(self):
+        from scraper.main import _to_job_model
+        remote = _to_job_model({"url": "u", "title": "t", "location": [], "workmode": "remote"}, "1", "A")
+        assert "location" not in remote
+        junk = _to_job_model({"url": "u", "title": "t", "location": ["Nowhere"]}, "1", "A")
+        assert "location" not in junk
