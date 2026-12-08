@@ -1,12 +1,27 @@
-# Robots
+# Robots.txt & scraping policy
 
-The scraper uses `User-Agent: job_seeker_ro_spider` and only requests public
-pages and APIs from:
+Fill this in per derived company. Check `https://anabel-knitwear.com/robots.txt` before the
+first run and confirm the careers listing + sitemap are not disallowed for a
+general `User-agent: *`.
 
-- `https://anabel-knitwear.com` (careers page + WordPress REST API)
-- `https://mediere.anofm.ro`
-- `https://api.peviitor.ro`
-- `https://demoanaf.ro`, `https://cuiscan.ro`, `https://www.cuifirma.ro`
+## What this scraper reads
 
-Rate: one careers-page request per run + per-job HEAD/content checks only when validating.
-No aggressive crawling; respect `robots.txt` when present.
+| Path | Role |
+|---|---|
+| `https://anabel-knitwear.com/careers/` | Public list of open positions (server-rendered HTML) |
+| `` | Job sitemap — canonical `https://anabel-knitwear.com/careers/<slug>/` permalinks |
+| `https://anabel-knitwear.com/careers/<slug>/` | Individual job pages (only referenced, not fully crawled) |
+
+## Politeness (defaults — keep unless the site explicitly permits more)
+
+| Measure | Value | Where |
+|---|---|---|
+| Requests | sequential, one at a time | `scraper/main.py` (no concurrent fetches) |
+| Delay between pages | `pageDelaySec` (1.0 s) | `config/scraper.json` |
+| Timeout | `requestTimeoutSec` (10 s) | `config/scraper.json` |
+| User-Agent | `job_seeker_ro_spider` | identifies the scraper in server logs |
+| Retries | exponential backoff, capped | `scraper/fetch.py` |
+
+No assets downloaded, no JS rendered by default (see `scraper/job_validator.py`'s
+optional Playwright-backed browser mode for the one exception), no links
+followed outside the job-URL prefix. Never bypass a login or authentication wall.

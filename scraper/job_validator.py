@@ -1,107 +1,124 @@
-"""
-Job URL Validation Module
+"""Job URL validation primitives — shared by CI cleanup and the manual CLI.
 
-Shared validation primitives used by validate_jobs.py and CI workflows.
+Mirrors the JS template's ``scraper/job-validator.js``:
+
+- ``validate_by_head(url)``    -- fast HEAD check, only HTTP status matters.
+- ``validate_by_content(url)`` -- GET the page and scan the body for
+  expiration keywords (catches soft-404s where status is 200 but the job
+  is gone).
+- ``validate_by_browser(url)`` -- headless Chromium via Playwright, for
+  JS-rendered 404 text. Optional dependency: falls back to
+  ``validate_by_content`` if Playwright isn't installed.
 """
 
+from __future__ import annotations
+
+import logging
 import re
-from urllib.parse import urlsplit
 
 import requests
 
-HEADERS = {"User-Agent": "job_seeker_ro_spider"}
-TIMEOUT = 10
+from .config import USER_AGENT
 
-_DISABLED_TAG_RE = re.compile(r"<(script|style)\b[^>]*>.*?</\1>", re.S | re.I)
-_HTML_TAG_RE = re.compile(r"<[^>]+>")
-
-
-def _visible_text(html):
-    """Lowercased visible text, with script/style blocks and tags stripped.
-
-    Boards bundle JS that contains words like "removed"/"expired" (e.g.
-    applytojob's "xhr-load-removed"); matching against raw HTML would flag
-    active jobs as expired.
-    """
-    text = _DISABLED_TAG_RE.sub(" ", html or "")
-    text = _HTML_TAG_RE.sub(" ", text)
-    return text.lower()
-
+log = logging.getLogger("scraper.job_validator")
 
 DEFAULT_EXPIRED_KEYWORDS = [
-    "not found",
-    "no longer accepting",
-    "position has been filled",
-    "position is no longer",
-    "has expired",
-    "expired",
-    "removed",
+    "sorry, this position is no longer available",
+    "position is no longer available",
     "job is no longer available",
+    "this vacancy is no longer available",
+    "no longer accepting applications",
     "this position has been filled",
+    "job expired",
+    "the page you are looking for doesn't exist",
 ]
 
+DEFAULT_TIMEOUT_SEC = 15.0
+_TITLE_RX = re.compile(r"<title>([^<]+)</title>", re.I)
 
-def validate_by_head(url):
-    """Returns active/expired/error based on a HEAD request.
 
-    A 3xx redirect is treated as expired: job boards redirect closed jobs
-    (applytojob returns a 302 to the jobs list). Redirects are not followed.
-    """
+def _result(url: str, status: str, http_status: int = 0, title: str | None = None, error: str | None = None) -> dict:
+    return {"url": url, "status": status, "httpStatus": http_status, "title": title, "error": error}
+
+
+def validate_by_head(url: str, *, user_agent: str = USER_AGENT) -> dict:
+    """HEAD-only validator. active if 2xx/3xx, expired otherwise. Fast."""
     try:
-        res = requests.head(url, headers=HEADERS, timeout=TIMEOUT, allow_redirects=False)
-        if res.status_code == 200:
-            return {"url": url, "status": "active", "http_status": res.status_code}
-        return {"url": url, "status": "expired", "http_status": res.status_code}
-    except Exception as err:
-        return {"url": url, "status": "error", "error": str(err)}
+        res = requests.head(url, headers={"User-Agent": user_agent}, allow_redirects=True, timeout=DEFAULT_TIMEOUT_SEC)
+        return _result(url, "active" if res.ok else "expired", res.status_code)
+    except requests.RequestException as exc:
+        return _result(url, "error", error=str(exc))
 
 
-def validate_by_content(url, keywords=None, timeout=TIMEOUT):
-    """Returns active/expired based on page content keywords.
-
-    A redirect (3xx) is treated as expired — closed jobs are redirected to the
-    jobs list instead of returning a real 404.
-    """
-    keywords = keywords or DEFAULT_EXPIRED_KEYWORDS
+def validate_by_content(
+    url: str,
+    *,
+    keywords: list[str] | None = None,
+    user_agent: str = USER_AGENT,
+    timeout: float = DEFAULT_TIMEOUT_SEC,
+) -> dict:
+    """Full GET + body scan. Catches soft-404s (HTTP 200, page says "no longer
+    available") *and* hard 404s whose body doesn't match any keyword (a site's
+    real "not found" page rarely uses these exact phrases) -- a non-2xx/3xx
+    status is unambiguous evidence the page is gone, independent of what its
+    body says."""
+    keywords = keywords if keywords is not None else DEFAULT_EXPIRED_KEYWORDS
     try:
-        res = requests.get(url, headers=HEADERS, timeout=timeout, allow_redirects=False)
-        if res.status_code != 200:
-            return {"url": url, "status": "expired", "http_status": res.status_code}
-        body = _visible_text(res.text)
-        for kw in keywords:
-            if kw.lower() in body:
-                return {"url": url, "status": "expired", "http_status": res.status_code}
-        return {"url": url, "status": "active", "http_status": res.status_code}
-    except Exception as err:
-        return {"url": url, "status": "error", "error": str(err)}
+        res = requests.get(
+            url,
+            headers={
+                "User-Agent": user_agent,
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/json,*/*;q=0.8",
+                "Accept-Language": "en-US,en;q=0.5",
+            },
+            allow_redirects=True,
+            timeout=timeout,
+        )
+        text = res.text or ""
+        lower = text.lower()
+        expired = not res.ok or any(kw in lower for kw in keywords)
+        title_match = _TITLE_RX.search(text)
+        return _result(url, "expired" if expired else "active", res.status_code, title_match.group(1).strip() if title_match else None)
+    except requests.RequestException as exc:
+        return _result(url, "error", error=str(exc))
 
 
-def validate_by_browser(url, timeout=30000):
-    """Returns active/expired using a real browser (catches JS-based 404s).
+def validate_by_browser(
+    url: str,
+    *,
+    keywords: list[str] | None = None,
+    timeout_ms: int = int(DEFAULT_TIMEOUT_SEC * 1000),
+) -> dict:
+    """Headless-browser validator via Playwright (optional dependency).
 
-    Requires Playwright (python3 -m playwright install chromium).
+    Install with ``pip install -e ".[browser]"``
+    (or ``pip install playwright && playwright install chromium``). Falls back
+    to :func:`validate_by_content` if Playwright is not installed.
     """
+    keywords = keywords if keywords is not None else DEFAULT_EXPIRED_KEYWORDS
     try:
-        from playwright.sync_api import sync_playwright
+        from playwright.sync_api import sync_playwright  # type: ignore
     except ImportError:
-        return {"url": url, "status": "error", "error": "playwright not installed"}
+        log.debug("playwright not installed -- falling back to validate_by_content for %r", url)
+        return validate_by_content(url, keywords=keywords)
+
     try:
-        with sync_playwright() as p:
-            browser = p.chromium.launch()
-            page = browser.new_page()
-            response = page.goto(url, wait_until="domcontentloaded", timeout=timeout)
-            final_url = page.url
-            body = _visible_text(page.content())
-            browser.close()
-        if response and response.status != 200:
-            return {"url": url, "status": "expired", "http_status": response.status}
-        orig_path = urlsplit(url).path
-        final_path = urlsplit(final_url).path
-        if orig_path != final_path:
-            return {"url": url, "status": "expired", "http_status": response.status if response else None}
-        for kw in DEFAULT_EXPIRED_KEYWORDS:
-            if kw.lower() in body:
-                return {"url": url, "status": "expired", "http_status": response.status if response else None}
-        return {"url": url, "status": "active", "http_status": response.status if response else None}
-    except Exception as err:
-        return {"url": url, "status": "error", "error": str(err)}
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, args=["--no-sandbox"])
+            try:
+                page = browser.new_page()
+                response = page.goto(url, wait_until="networkidle", timeout=timeout_ms)
+                text = page.inner_text("body")
+                title = page.title()
+            finally:
+                browser.close()
+        status = response.status if response is not None else 200
+        lower = text.lower()
+        expired = status >= 400 or any(kw in lower for kw in keywords)
+        return _result(url, "expired" if expired else "active", status, title or None)
+    except Exception as exc:  # noqa: BLE001 - any browser failure is reported, not fatal
+        if "Executable doesn't exist" in str(exc):
+            # playwright is installed but `playwright install chromium` was never run
+            log.debug("chromium not installed -- falling back to validate_by_content for %r", url)
+            return validate_by_content(url, keywords=keywords)
+        return _result(url, "error", error=str(exc))

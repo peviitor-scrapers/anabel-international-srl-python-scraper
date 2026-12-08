@@ -1,55 +1,64 @@
+"""Renders ``docs/jobs.md`` — company info + the current job listing.
+
+Mirrors the JS template's ``scraper/markdown-generator.js``.
 """
-Markdown Generator Module
 
-Generates docs/jobs.md after each scrape with company info and current jobs.
-"""
+from __future__ import annotations
 
-import datetime
+import re
+from datetime import datetime, timezone
 
-_OPTIONAL_COMPANY_FIELDS = ("brand", "website", "career", "scraperFile")
-
-
-def _iso_timestamp():
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+_MD_SPECIAL = re.compile(r"([#*_\[\]`])")
 
 
-def generate_jobs_markdown(company, jobs, generated_at=None):
-    """Generates a markdown report with company info and all current jobs."""
-    lines = []
-    lines.append(f"# {company.get('company', '')}\n")
+def _escape_markdown(text: object) -> str:
+    return _MD_SPECIAL.sub(r"\\\1", str(text))
 
-    lines.append("## Company Info\n")
+
+def generate_jobs_markdown(company_data: dict, jobs: list[dict]) -> str:
+    """``company_data``: id/company/brand/status/location[]/website[]/career[]/lastScraped.
+    ``jobs``: url/title/workmode?/location?[]/tags?[]/status?."""
+    now = datetime.now(timezone.utc).isoformat()
+    lines: list[str] = []
+
+    lines.append(f"# {_escape_markdown(company_data['company'])}")
+    lines.append("")
+    lines.append("## Company Info")
+    lines.append("")
     lines.append("| Field | Value |")
     lines.append("|-------|-------|")
-    lines.append(f"| CIF | {company.get('id', '')} |")
-    for field in _OPTIONAL_COMPANY_FIELDS:
-        value = company.get(field)
-        if not value:
-            continue
-        if isinstance(value, list):
-            value = value[0]
-        lines.append(f"| {field.capitalize()} | {value} |")
-    lines.append(f"| LastScraped | {company.get('lastScraped', '')} |")
+    lines.append(f"| CIF | {company_data['id']} |")
+    if company_data.get("brand"):
+        lines.append(f"| Brand | {_escape_markdown(company_data['brand'])} |")
+    if company_data.get("status"):
+        lines.append(f"| Status | {_escape_markdown(company_data['status'])} |")
+    if company_data.get("location"):
+        lines.append(f"| Location | {', '.join(_escape_markdown(l) for l in company_data['location'])} |")
+    if company_data.get("website"):
+        lines.append(f"| Website | {', '.join(f'[{u}]({u})' for u in company_data['website'])} |")
+    if company_data.get("career"):
+        lines.append(f"| Careers | {', '.join(f'[{u}]({u})' for u in company_data['career'])} |")
+    if company_data.get("lastScraped"):
+        lines.append(f"| Last Scraped | {company_data['lastScraped']} |")
+
+    lines.append("")
+    lines.append(f"## Current Job Listings ({len(jobs)})")
+    lines.append("")
+    lines.append(f"_Generated: {now}_")
     lines.append("")
 
-    lines.append(f"## Jobs ({len(jobs)})\n")
-
-    if not jobs:
-        lines.append("_No jobs found._\n")
-
     for job in jobs:
-        lines.append(f"### {job.get('title', '')}\n")
-        lines.append(f"- **URL**: [{job.get('url', '')}]({job.get('url', '')})")
-        if job.get("location"):
-            lines.append(f"- **Location**: {', '.join(job['location'])}")
+        lines.append(f"### {_escape_markdown(job['title'])}")
+        lines.append("")
+        lines.append(f"- **URL:** [{job['url']}]({job['url']})")
         if job.get("workmode"):
-            lines.append(f"- **Work Mode**: {job.get('workmode')}")
+            lines.append(f"- **Work Mode:** {_escape_markdown(job['workmode'])}")
+        if job.get("location"):
+            lines.append(f"- **Location:** {', '.join(_escape_markdown(l) for l in job['location'])}")
         if job.get("tags"):
-            lines.append(f"- **Tags**: {', '.join(job['tags'])}")
+            lines.append(f"- **Tags:** {', '.join(_escape_markdown(t) for t in job['tags'])}")
         if job.get("status"):
-            lines.append(f"- **Status**: {job.get('status')}")
+            lines.append(f"- **Status:** {_escape_markdown(job['status'])}")
         lines.append("")
 
-    lines.append("---")
-    lines.append(f"_Generated at {generated_at or _iso_timestamp()}_")
     return "\n".join(lines)

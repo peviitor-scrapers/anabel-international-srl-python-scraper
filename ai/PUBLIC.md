@@ -1,25 +1,21 @@
 # PUBLIC.md — Repository Must Be PUBLIC
 
-All scrapers derived from the template **MUST** be **PUBLIC** repositories.
+All scrapers derived from this Brewtality-3-16 template **MUST** be **PUBLIC** repositories.
 
 ## Why?
 
 - Peviitor is an open-source platform
 - Job data should be accessible to everyone
+- GitHub Pages requires public repos
 - Transparency builds trust
 
 ## Enforcement
 
-Keep the repository public. The repo is public and hosted at:
-
-- Repository: https://github.com/peviitor-scrapers/anabel-international-srl-python-scraper
-- GitHub Pages: https://peviitor-scrapers.github.io/anabel-international-srl-python-scraper/ (`docs/` on `main`, built automatically)
-- Scraper workflow: https://github.com/peviitor-scrapers/anabel-international-srl-python-scraper/actions/workflows/job-seeker-ro-spider.yml
-- Jobs page: `docs/jobs.md` (generated, committed, served on GitHub Pages)
-- Peviitor search: https://peviitor.ro (CIF `7024406`)
+A CI test (`tests/consistency/`) should verify this repository is public using
+the GitHub API. If the repo is private, the test fails.
 
 ## How to check
 
 ```bash
-gh repo view peviitor-scrapers/anabel-international-srl-python-scraper --json visibility
+gh repo view $OWNER/$REPO --json visibility
 ```

@@ -1,0 +1,53 @@
+{
+  "userAgent": "job_seeker_ro_spider",
+  "requestTimeoutSec": 10,
+  "pageDelaySec": 1.0,
+  "retry": {
+    "maxAttempts": 5,
+    "baseDelaySec": 2.0,
+    "maxDelaySec": 60.0,
+    "retryStatus": [
+      429,
+      500,
+      502,
+      503,
+      504
+    ]
+  },
+  "rendering": {
+    "mode": "static",
+    "waitSelector": "",
+    "timeoutMs": 30000
+  },
+  "staleJobDeletion": true,
+  "manageCompany": true,
+  "defaultLocation": [
+    "Oradea"
+  ],
+  "defaultWorkmode": "on-site",
+  "ownJobUrlPrefix": "https://anabel-knitwear.com/careers/",
+  "sources": {
+    "sitemap": "",
+    "listing": "https://anabel-knitwear.com/careers/",
+    "jobArchive": "https://anabel-knitwear.com/careers/",
+    "openingsApi": "https://anabel-knitwear.com/wp-json/wp/v2/pages?slug=careers",
+    "openingsMarker": "current openings"
+  },
+  "selectors": {
+    "jobArticle": [
+      "",
+      "[class*='job']",
+      ".vacancy, .position, .listing-item"
+    ],
+    "jobTitle": [
+      "",
+      "h1, h2, h3, h4",
+      "[itemprop='title'], [aria-label]",
+      "a"
+    ],
+    "jobMeta": [
+      "",
+      "p, .meta, [class*='deadline']"
+    ]
+  }
+}

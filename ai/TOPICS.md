@@ -1,6 +1,6 @@
 # TOPICS.md — Repository GitHub Topics
 
-Toate scraper-ele derivate din acest template **MUST** avea **EXACT 2 topic-uri**:
+Toate scraper-urile derivate din acest template **MUST** avea **EXACT 2 topic-uri**:
 
 | Topic | Descriere |
 |-------|-----------|
@@ -17,13 +17,13 @@ Toate scraper-ele derivate din acest template **MUST** avea **EXACT 2 topic-uri*
 ## Cum verifici
 
 ```bash
-gh repo view peviitor-scrapers/anabel-international-srl-python-scraper --json repositoryTopics
+gh repo view <owner>/<repo> --json repositoryTopics
 ```
 
 ## Cum setezi
 
 ```bash
-gh repo edit peviitor-scrapers/anabel-international-srl-python-scraper --add-topic job-seeker-ro-spider --add-topic peviitor-ro
+gh repo edit <owner>/<repo> --add-topic job-seeker-ro-spider --add-topic peviitor-ro
 ```
 
-sau manual pe `https://github.com/peviitor-scrapers/anabel-international-srl-python-scraper/settings`.
+sau manual pe `https://github.com/<owner>/<repo>/settings`.

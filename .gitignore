@@ -1,25 +1,13 @@
-# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
+.pytest_cache/
 .venv/
 venv/
 .env
-.pytest_cache/
+.env.local
+tmp/
+jobs.json
+company_data.json
 .coverage
 htmlcov/
-
-# Node (template remnants)
-node_modules/
-
-# Scraper artifacts
-scraper/jobs.json
-scraper/anaf_cache.json
-
-# Temporary files
-tmp/
-
-# Editors / OS
-.vscode/
-.idea/
-.DS_Store

@@ -1,40 +1,50 @@
-"""End-to-end test: parse the real ANABEL careers page.
+"""End-to-end test: scrape the real careers page configured in config/scraper.json.
 
-The page is served by WordPress and exposes its content through the public
-REST API. Skips (rather than fails) when the page is unreachable, so CI does
-not break on transient network issues.
+Self-skips (rather than fails) while this is still the template itself (the
+careers URL is still a `{{PLACEHOLDER}}`) or when the site isn't reachable, so
+CI for the template stays green. Once a company derives this template and
+points the placeholders at a real site, this starts doing real work --
+mirrors the reference Python template's tests/e2e/test_scraper.py.
 """
 
+from __future__ import annotations
+
 import socket
+from urllib.parse import urlparse
 
 import pytest
 
-from scraper import index
+from scraper.config import scraper
+from scraper.main import scrape_careers
+
+LISTING_URL = scraper["sources"]["listing"]
 
 
-def _site_reachable():
+def _is_placeholder(value: str) -> bool:
+    return isinstance(value, str) and value.startswith("{{")
+
+
+def _reachable(host: str, port: int = 443, timeout: float = 5) -> bool:
     try:
-        with socket.create_connection(("anabel-knitwear.com", 443), timeout=5):
+        with socket.create_connection((host, port), timeout=timeout):
             return True
     except OSError:
         return False
 
 
 def test_scrape_real_careers_page():
-    if not _site_reachable():
-        pytest.skip("anabel-knitwear.com not reachable")
-    try:
-        page = index.fetch_page()
-    except Exception as err:
-        pytest.skip(f"careers API unavailable: {err}")
-    content = (page.get("content") or {}).get("rendered") or ""
-    jobs = index.find_jobs(content)
-    if jobs is None:
-        pytest.fail("careers page no longer has a recognisable 'Current openings' section")
-    assert len(jobs) >= 1, f"Expected at least one opening, got {len(jobs)}"
-    for job in jobs:
-        assert job["url"].startswith("https://anabel-knitwear.com/careers/#")
-        assert job["title"]
-        assert job["location"] == ["Oradea"]
+    if _is_placeholder(LISTING_URL):
+        pytest.skip("template not yet derived -- config/scraper.json still has a {{PLACEHOLDER}} careers URL")
+
+    host = urlparse(LISTING_URL).netloc
+    if not host or not _reachable(host):
+        pytest.skip(f"{host or LISTING_URL} not reachable")
+
+    jobs = scrape_careers()
+    assert jobs, "expected at least one job from the real careers page"
+
     urls = {j["url"] for j in jobs}
     assert len(urls) == len(jobs), "duplicate job URLs found"
+    for job in jobs:
+        assert job["title"]
+        assert job["url"].startswith("http")

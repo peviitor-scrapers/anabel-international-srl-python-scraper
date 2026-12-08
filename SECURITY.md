@@ -1,16 +1,43 @@
 # Security Policy
 
+## Supported Versions
+
+| Version | Supported          |
+| ------- | ------------------ |
+| 0.x     | :white_check_mark: |
+
 ## Reporting a Vulnerability
 
-Do **not** open a public issue. Report vulnerabilities privately via GitHub
-security advisories on this repository.
+If you discover a security vulnerability, please report it by:
 
-We will acknowledge the report within 5 business days and work on a fix before
-disclosure.
+1. **Do NOT** create a public GitHub issue
+2. Email the maintainer directly
+3. Include a detailed description of the vulnerability
+4. Provide steps to reproduce
 
-## Scope
+We will respond within 48 hours and work with you to address the issue.
 
-- Credentials and tokens: never commit secrets. API interactions use the
-  public `job_seeker_ro_spider` user agent only.
-- Cache files: `scraper/anaf_cache.json` is git-ignored and contains only
-  public company data.
+## Security Best Practices
+
+When using this project:
+
+- Never commit `.env` files or credentials to the repository
+- Store secrets in GitHub Secrets for CI/CD
+- Rotate credentials regularly
+- Review Peviitor API access permissions
+
+## Dependencies
+
+This project's dependencies are declared in `pyproject.toml` / `requirements.txt`.
+Check for known vulnerabilities with:
+
+```bash
+pip install pip-audit
+pip-audit
+```
+
+Keep dependencies up to date with:
+
+```bash
+pip install --upgrade -e ".[dev]"
+```

@@ -1,51 +1,29 @@
-# Company Model
+# Company Model Schema
 
-Company document published to the peviitor company core (`/v1/firme/company/`).
+## Required Fields
 
-## Source of truth
+| Field   | Type   | Description |
+|---------|--------|-------------|
+| id      | string | CIF/CUI of the company (8 digits, no RO prefix) |
+| company | string | Legal name from Trade Register. DIACRITICS REQUIRED. Use uppercase |
 
-`scraper/config/company.json` — never edit other copies; they are generated.
+## Optional Fields
 
-## Fields
-
-| Field        | Type   | Description                                                        |
-|--------------|--------|--------------------------------------------------------------------|
-| `id`         | string | CIF (8 digits, no RO prefix)                                       |
-| `company`    | string | Legal name from Trade Register (UPPERCASE, diacritics required)    |
-| `brand`      | string | Public brand name                                                  |
-| `group`      | string | Parent company group (optional)                                    |
-| `status`     | string | `activ` / `suspendat` / `inactiv` / `radiat`                       |
-| `location`   | array  | Romanian cities/addresses (diacritics accepted)                    |
-| `website`    | array  | Company website (canonical HTTP/HTTPS URL)                         |
-| `career`     | array  | Careers/board URL (canonical HTTP/HTTPS URL)                       |
-| `lastScraped`| string | Date of last scrape (ISO 8601)                                     |
-| `scraperFile`| string | GitHub Actions workflow URL (no raw)                               |
+| Field        | Type     | Description |
+|--------------|----------|-------------|
+| brand        | string   | Commercial brand name (e.g. "Dacia", "Cotnari") |
+| group        | string   | Parent company group, if any |
+| status       | string   | "activ", "suspendat", "inactiv", or "radiat" |
+| location     | string[] | Romanian cities/addresses. DIACRITICS ACCEPTED. Multi-valued array |
+| website      | string[] | Official company website. Must be valid HTTP/HTTPS URL |
+| career       | string[] | Official career/jobs page. Must be valid HTTP/HTTPS URL |
+| lastScraped  | string   | Date of last scrape in ISO8601 format |
+| scraperFile  | string   | URL to scraper GitHub Actions workflow (no raw) |
 
 ## Notes
 
-- Fields marked `array` are multi-valued arrays stored as arrays in SOLR.
-- `status = "activ"` means jobs are kept; otherwise jobs are removed.
-- `website` and `career` should be canonical URLs without a trailing slash.
-- `scraperFile` must be the full workflow URL, not the raw file URL.
-
-## Upsert behavior
-
-`upsert_company` passes the CIF **as-is** (no zero-padding, per AGENTS.md
-commandment 2) and PUTs to `/v1/firme/company/add/`. The city comes from
-`scraper/config/company.json`; ANAF (CUIScan) is used for the legal name
-and active/inactive status.
-
-## Example
-
-```json
-{
-  "id": "7024406",
-  "company": "ANABEL INTERNATIONAL SRL",
-  "brand": "ANABEL INTERNATIONAL",
-  "status": "activ",
-  "location": ["Oradea"],
-  "website": ["https://anabel-knitwear.com"],
-  "career": ["https://anabel-knitwear.com/careers/"],
-  "scraperFile": "https://github.com/peviitor-scrapers/anabel-international-srl-python-scraper/actions/workflows/job-seeker-ro-spider.yml"
-}
-```
+- Fields marked `string[]` are multi-valued arrays stored as arrays in SOLR/OpenSearch
+- Company status "activ" means jobs should be kept, otherwise remove jobs
+- website and career should be canonical URLs without trailing slash
+- **scraperFile**: full URL to the GitHub Actions workflow (no raw), e.g.
+  `https://github.com/peviitor-scrapers/anabel-international-srl-python-scraper/actions/workflows/scrape.yml`

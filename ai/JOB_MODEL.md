@@ -1,63 +1,43 @@
-# Job Model
+# Job Model Schema
 
-Standardized job document published to peviitor SOLR.
+## Required Fields
 
-## Fields
+| Field  | Type   | Description |
+|--------|--------|-------------|
+| url    | string | Full URL to job detail page. Must be valid HTTP/HTTPS URL |
+| title  | string | Position title. Max 200 chars, no HTML, trimmed whitespace. DIACRITICS ACCEPTED (ăâîșțĂÂÎȘȚ) |
 
-| Field           | Required | Description                                                        |
-|-----------------|----------|--------------------------------------------------------------------|
-| `url`           | yes      | Canonical job URL (valid HTTP/HTTPS)                               |
-| `title`         | yes      | Position title — max 200 chars, no HTML, trimmed whitespace        |
-| `company`       | no       | Company name (UPPERCASE, diacritics allowed)                       |
-| `cif`           | no       | Company CIF, as-is (8 digits, no zero-padding)                     |
-| `location`      | no       | Array of Romanian cities (diacritics accepted)                     |
-| `tags`          | no       | Lowercase keywords, max 20 entries, NO diacritics                  |
-| `workmode`      | no       | `remote` / `on-site` / `hybrid`                                     |
-| `date`          | no       | ISO 8601 (`YYYY-MM-DDThh:mm:ssZ`)                                   |
-| `status`        | no       | `scraped`                                                           |
-| `vdate`         | no       | Verification date (ISO)                                             |
-| `expirationdate`| no       | Expiration date (ISO)                                               |
-| `salary`        | no       | Salary info as string, e.g. `"5000-8000 RON"` (not an array)        |
+## Optional Fields
 
-## Status flow
+| Field            | Type     | Description |
+|------------------|----------|-------------|
+| company          | string   | Hiring company name. Legal name, uppercase, DIACRITICS ACCEPTED |
+| cif              | string   | CIF/CUI (8 digits, no RO prefix) |
+| location         | string[] | Romanian cities/addresses. DIACRITICS ACCEPTED. Multi-valued array |
+| tags             | string[] | Skills/education/experience. Lowercase, max 20 entries, NO DIACRITICS |
+| workmode         | string   | "remote", "on-site", or "hybrid" |
+| date             | date     | Scrape date. ISO8601 UTC timestamp (ex: "2026-01-18T10:00:00Z") |
+| status           | string   | "scraped", "tested", "published", or "verified". Default: "scraped" |
+| vdate            | date     | Verified date. ISO8601. Set only when status="verified" |
+| expirationdate   | date     | Estimated job expiration. ISO8601 |
+| salary           | string   | Salary range + currency. Format: "MIN-MAX CURRENCY" (ex: "5000-8000 RON") |
+
+## Status Flow
 
 `scraped` → (`tested` OR `verified`) → `published`
 
-| Status    | Meaning                                                           |
-|-----------|-------------------------------------------------------------------|
-| scraped   | Newly scraped, not validated yet                                  |
-| tested    | URL works, job exists but incomplete details                      |
-| verified  | Fully scraped with all details                                    |
-| published | Imported from jobs core                                           |
+| Status     | Meaning                              |
+|------------|---------------------------------------|
+| scraped    | Newly scraped, not validated yet      |
+| tested     | URL works, job exists but incomplete details |
+| verified   | Fully scraped with all details        |
+| published  | Imported from jobs core               |
 
-## Location rules
+## Notes
 
-- The city is read from the opening card (`City, Romania`), e.g. `Oradea`.
-- If the card has no city, `scraper/config/company.json` `location` is used.
-
-## Workmode rules
-
-All ANABEL openings are on-site, so `workmode` is set to `on-site`.
-
-## Freshness rules
-
-Before upload, `is_valid_job` rejects:
-
-- URLs outside the careers page or ANOFM prefixes,
-- empty titles,
-- dates older than `maxAgeDays` (180).
-
-## Example
-
-```json
-{
-  "url": "https://anabel-knitwear.com/careers/#linking-operator",
-  "title": "Linking Operator",
-  "company": "ANABEL INTERNATIONAL SRL",
-  "cif": "7024406",
-  "location": ["Oradea"],
-  "workmode": "on-site",
-  "date": "2026-12-04T00:00:00Z",
-  "status": "scraped"
-}
-```
+- Fields marked `string[]` are multi-valued arrays stored as arrays in SOLR/OpenSearch
+- tags must be lowercase with NO diacritics
+- location accepts diacritics (București, Cluj-Napoca)
+- title accepts diacritics
+- company must be uppercase
+- salary must be a string, not an array

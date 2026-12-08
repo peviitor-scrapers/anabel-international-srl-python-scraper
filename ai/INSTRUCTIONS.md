@@ -2,23 +2,22 @@
 
 ## Project Purpose
 
-This scraper extracts job listings for **ANABEL INTERNATIONAL SRL** (CIF `7024406`)
-from the company's official careers page, and publishes them to peviitor.ro
-via the v1 API (`https://api.peviitor.ro/v1`).
+This scraper extracts job listings for **ANABEL INTERNATIONAL SRL** (CIF: 7024406) from
+the company's own careers site, validates the company via ANAF, and imports
+the jobs to peviitor.ro.
 
-Target: `https://anabel-knitwear.com/careers/` (WordPress REST API:
-`https://anabel-knitwear.com/wp-json/wp/v2/pages?slug=careers`).
+Targets: https://anabel-knitwear.com/careers/, 
 
 ## Model Schemas
 
 The job and company models are defined in:
-- `ai/JOB_MODEL.md` — job model schema
-- `ai/COMPANY_MODEL.md` — company model schema
+- `JOB_MODEL.md` — job model schema
+- `COMPANY_MODEL.md` — company model schema
 
 ## Important
 
-These models are **dynamic** and can change over time. They are based on
-the official Peviitor Core schemas which may be updated.
+These models are **dynamic** and can change over time. They are based on the
+official Peviitor Core schemas which may be updated.
 
 ## How to Keep Models Updated
 
@@ -35,124 +34,134 @@ When working on this scraper:
 
 3. **How to update**:
    - Fetch the latest README.md from peviitor_core main branch
-   - Compare with current `ai/JOB_MODEL.md` and `ai/COMPANY_MODEL.md`
+   - Compare with current `JOB_MODEL.md` and `COMPANY_MODEL.md`
    - Update local files if there are differences
-   - Update `scraper/index.py` mapping logic if field requirements changed
+   - Update `scraper/main.py`'s mapping logic if field requirements changed
 
 ## Technologies
 
-- **Python 3.12** — scraping and data extraction (`requests`, `bs4`)
-- **Peviitor v1 API** — data storage and retrieval (`api.peviitor.ro/v1`)
-- **pytest** — unit / integration / e2e / consistency tests
+- **Python** — for scraping and data extraction
+- **Peviitor API** — for data storage and retrieval (api.peviitor.ro)
+- **Claude Code** — for development
 
 ## Workflow Steps
 
-1. **Start with brand** — `ANABEL International`
-2. **Search in ANAF/CUIScan** — find company by CIF `7024406`
-3. **Get company details from ANAF** — fetch full company data via CUIScan → demoanaf → cache
-4. **Validate with Peviitor** — verify company exists in peviitor
-5. **Check existing jobs** — query peviitor v1 API by CIF to see what jobs exist
-6. **Check company status** — if ANAF status = INACTIVE → DELETE existing jobs and STOP
-7. **Scrape new jobs** — parse the `Current openings` section of the ANABEL careers page
+1. **Start with brand** — we know the brand (from `config/company.json`)
+2. **Get company details from ANAF** — using the configured CIF, fetch full
+   company data (`scraper/anaf.py`: demoanaf.ro → cuiscan.ro fallback)
+3. **Validate with Peviitor** — verify company exists in peviitor, get
+   group/brand info (`scraper/company.py`)
+4. **Check existing jobs** — query peviitor API by CIF to see what jobs
+   already exist
+5. **Check company status** — if ANAF status is inactive → delete our own
+   jobs and stop
+6. **Save company cache** — save ANAF + peviitor data for backup
+   (`company.json` / `tmp/company.json`, 7-day TTL)
+7. **Scrape new jobs** — parse the careers page (`requests` + BeautifulSoup),
+   reconcile titles against the job sitemap
 8. **Transform for API** — validate and fix job data:
-   - location: `Oradea` (from the opening card, fallback from config)
-   - workmode: `on-site`
+   - location: only Romanian cities allowed
    - company: uppercase
-9. **Validate before upload** — reject foreign URLs, empty titles and dates older than 180 days
-10. **Upsert to API** — import/update jobs via peviitor v1 API
-11. **Verify URLs** — check existing job URLs still work, delete stale careers-page URLs
+9. **Upsert to API** — import/update jobs via peviitor API
+10. **Generate docs** — write `docs/jobs.md` + `docs/company.json` for
+    GitHub Pages
+11. **Verify URLs** — check existing job URLs still work, delete 404s
+    (`scraper/validate_jobs.py`, run manually or via `job-deep-validate.yml`)
 
 ## Running the Scraper
 
 ```bash
 # Run the full scraper workflow (single command)
-python3 -m scraper.index
+python -m scraper.main
+
+# Dry run — scrape and validate, but do not write to the API
+python -m scraper.main --dry-run
 ```
 
-> **Important**: The scraper does NOT delete jobs from other sources
-> (ANOFM, jobviewtrack, ejobs, olx, multijobs, targuldecariere). Stale
-> deletion is scoped to the ANABEL careers page URL prefix only, so jobs
-> published by other scrapers under the shared CIF are preserved.
+> **Important**: if the CIF is shared with another peviitor scraper, this
+> scraper only upserts jobs it scraped from the careers site and only ever
+> touches URLs under its own `ownJobUrlPrefix`. Jobs from other scrapers are
+> preserved. Stale-job deletion is disabled by default (`staleJobDeletion: false`).
 
 ## Full Workflow (automatic)
 
-When running `python3 -m scraper.index`, the following steps happen automatically:
+When running `python -m scraper.main`, the following steps happen automatically:
 
-1. **Check existing jobs count** — query peviitor v1 API by CIF (read-only)
+1. **Check existing jobs count** — query peviitor API by CIF (read-only); note which URLs are ours
 2. **Validate company via ANAF** — check company exists and is active
-3. **Upsert company core** — with `scraperFile` pointing to our workflow
-4. **Scrape jobs** — parse the `Current openings` section of the careers page
-5. **Merge ANOFM jobs** — unless `--test`
-6. **Validate before upload** — foreign URL, empty title or date older than 180 days are rejected
-7. **Generate files** — `scraper/jobs.json`, `docs/jobs.md`, `docs/company.json`
-8. **Upsert to API** — add/update jobs (API handles duplicates by URL)
-9. **Delete stale jobs** — remove careers-page jobs no longer on the site
-10. **Show Summary** — log job counts
+3. **Scrape jobs** — parse the careers page + job sitemap
+4. **Transform for API** — fix locations (only Romanian cities), normalize fields
+5. **Upsert to API** — add/update jobs (API handles duplicates by URL)
+6. **Generate docs** — write `docs/jobs.md` + `docs/company.json`
+7. **Delete stale jobs** — disabled by default (`staleJobDeletion: false`); the
+   deep-validate workflow handles real 404s
+8. **Show Summary** — log job counts
 
 ## Workflow Flowchart
 
 ```
-scraper/config/company.json (single source of truth: CIF, brand, URLs)
+config/company.json  + config/scraper.json (sources, selectors)
     │
     ▼
-scraper/index.py
+scraper/main.py
     │
     ▼
-query_solr(CIF) - check existing jobs (peviitor v1 API)
+query_solr(CIF) - check existing jobs (note our own URLs)
     │
     ▼
-company.py / anaf.py (validate company)
-    ├── CUIScan ──► get company name + CIF
-    ├── demoanaf ─► fallback
-    ├── anaf_cache.json ──► fallback if APIs fail
+scraper/company.py (validate company)
+    ├── load cache (tmp/company.json, then company.json)
+    │   └── if fresh (<7 days), skip ANAF entirely
+    ├── ANAF API (demoanaf.ro) ──► get company name + CIF
+    ├── CUIScan ──► fallback if ANAF fails
+    ├── Peviitor API ──► validate company model
+    └── SOLR ──► check existing jobs count
     │
     ▼ (if active)
-scrape ANABEL careers page (Current openings)
+scrape_careers()
+    ├── fetch_sitemap_job_urls()  (job sitemap → canonical permalinks)
+    ├── fetch listing + parse_listing()  (self-healing cascade, see AGENTS.md)
+    └── match_sitemap_url(title, entries)  (exact → prefix)
     │
     ▼
-is_valid_job()
-    ├── URL must be under the careers page or ANOFM
-    ├── Title must be non-empty
-    └── Date must be at most 180 days old
+filter_valid_jobs() + assert_scrape_yielded_jobs() (the 0-result canary)
     │
     ▼
 upsert_jobs() - API handles duplicate by URL
     │
     ▼
-delete stale careers-page URLs
-    │
-    ▼
-generate_jobs_markdown() → docs/jobs.md
-    └── committed to repo by CI
+generate_jobs_markdown() → docs/jobs.md + docs/company.json
+    └── committed to repo by CI → available on GitHub Pages
 ```
 
 ## File Responsibilities
 
-See `ai/files.md` for the full file map. Key files:
-
 | File | Role |
 |------|------|
-| `scraper/config/company.json` | **Single source of truth** for company identity (CIF, brand, URLs, `scraperFile`) |
-| `scraper/config/scraper.json` | Careers page config — `apiBase`, `apiPath`, `careersUrl`, `jobDetailsPrefix` |
-| `scraper/index.py` | Main entry point — validate company → scrape → transform → upsert → delete stale → generate `docs/jobs.md` |
-| `scraper/api.py` | Peviitor v1 API client — query/upsert/delete jobs + company |
-| `scraper/anaf.py` | Company validation — CUIScan + demoanaf + cache fallback |
-| `scraper/job_validator.py` | Shared URL validation primitives (head/content/browser) |
-| `scraper/validate_jobs.py` | CLI deep validator (`--mode head|content|browser`, `--delete`) |
-| `scraper/markdown_generator.py` | Generates `docs/jobs.md` |
-| `tests/unit/*` | Unit tests for index/api/anaf/config/job_validator |
-| `tests/integration/test_company_real.py` | Live integration — ANAF + peviitor API |
-| `tests/e2e/test_scraper.py` | E2E — real ANABEL careers page scrape |
-| `tests/consistency/test_repo.py` | Repo identity, root files, workflow naming |
+| `config/company.json` | **Single source of truth** for company identity (CIF, brand, URLs) |
+| `config/scraper.json` | Source config: careers-site sitemap/listing/jobArchive URLs, CSS selectors, delays, `ownJobUrlPrefix` |
+| `scraper/main.py` | Main entry point — full workflow: validate company → scrape → transform → upsert → generate docs |
+| `scraper/company.py` | Validates company via ANAF + CUIScan + Peviitor; caches in `tmp/company.json` (7-day TTL) |
+| `scraper/anaf.py` | Multi-source company data module — ANAF + CUIScan (company details) + CUIFirma (search) |
+| `scraper/api.py` | Peviitor API operations module — query, delete, upsert jobs + company upsert |
+| `scraper/validate_jobs.py` | Manual deep validator (content-aware); thin CLI wrapper over `scraper/job_validator.py` |
+| `scraper/job_validator.py` | Shared validation primitives: `validate_by_head`, `validate_by_content`, `validate_by_browser`, `DEFAULT_EXPIRED_KEYWORDS` |
+| `scraper/self_healing.py` | **Generic** selector cascade — see `ai/AGENTS.md` |
+| `scraper/validate.py` | **Generic** pre-publish data validation + the 0-result canary |
+| `scraper/markdown_generator.py` | Generates `docs/jobs.md` with company info and all scraped jobs |
+| `scraper/parse.py` | Site-specific `parse_listing`, driven by the self-healing cascade |
+| `scraper/fetch.py` | HTTP with retry + backoff |
+| `scraper/config.py` | Loads `config/company.json` + `config/scraper.json` |
 
 ## API Endpoints
 
-- **ANABEL careers page**: `https://anabel-knitwear.com/wp-json/wp/v2/pages?slug=careers` — page content (HTML in `content.rendered`)
-- **ANOFM search**: `https://mediere.anofm.ro/api/entity/vw_public_job_posting` — POST by `employer_tax_code`
+- **DemoANAF Company**: `https://demoanaf.ro/api/company/:cui` — company details by CIF
+- **DemoANAF Search**: `https://demoanaf.ro/api/search?q=BRAND` — search companies by name/brand
 - **CUIScan**: `https://cuiscan.ro/api.php?action=company&cui=CIF` — company details fallback
-- **DemoANAF**: `https://demoanaf.ro/api/company/:cui` — company details fallback
-- **CUIFirma search**: `https://www.cuifirma.ro/api/search?q=BRAND` — search fallback
-- **Peviitor v1 API**: `https://api.peviitor.ro/v1/` — all job and company operations go through this API (no direct Solr)
+- **CUIFirma Search**: `https://cuifirma.ro/api/search?q=BRAND` — search fallback
+- **Peviitor API**: `https://api.peviitor.ro/v1/` — all job and company operations go through this API
+- **ANABEL INTERNATIONAL — listing**: `https://anabel-knitwear.com/careers/` — pagina publică de posturi deschise
+- **ANABEL INTERNATIONAL — sitemap**: `` — permalink-uri canonice
 
 ## Rate Limiting & Politeness
 
@@ -160,68 +169,43 @@ The scraper is intentionally slow to be a good citizen:
 
 | Setting | Value | Where |
 |---------|-------|-------|
-| Request timeout | 10 s | `scraper/api.py`, `scraper/anaf.py` — `TIMEOUT` |
-| ANAF fallback | 1 attempt CUIScan → demoanaf → cache | `scraper/anaf.py` — no retries, just fallback |
-| Concurrency | 1 (sequential) | No parallel fetches |
-| User-Agent | `job_seeker_ro_spider` | Identifies the scraper in server logs |
-| Extra requests | Only per-job HEAD/content checks during validation | `scraper/validate_jobs.py` |
+| Request timeout | 10 s | `config/scraper.json` — `requestTimeoutSec` |
+| ANAF fallback | 1 attempt ANAF → CUIScan | `scraper/anaf.py` — no retries, just fallback |
+| Concurrency | 1 (sequential) | no concurrent fetches |
+| User-Agent | `job_seeker_ro_spider` | identifies the scraper in server logs |
+| Page delay | 1 s between requests | `config/scraper.json` — `pageDelaySec` |
 
-Respect `robots.txt` when present; do not crawl aggressively.
-
-## Environment Variables
-
-| Variable | Description |
-|----------|-------------|
-| `GITHUB_REPOSITORY` | Used by consistency tests — format `owner/repo` |
-| `GITHUB_TOKEN` | GitHub API token for consistency tests |
-
-Never commit secrets or `.env` files.
+Derived scrapers should keep these defaults unless the target site explicitly permits otherwise.
 
 ## Standalone Commands
 
 ```bash
-# Full scrape + publish (also --test to skip ANOFM merge)
-python3 -m scraper.index
-python3 -m scraper.index --test
+# Validate job URLs from SOLR by CIF (check active/expired)
+python -m scraper.validate_jobs <CIF>
 
-# Query jobs in peviitor by CIF (read-only verify; add --delete to remove
-# invalid careers-page URLs — deletion is scoped to the ANABEL careers page prefix,
-# so jobs from other scrapers under a shared CIF are never touched)
-python3 -m scraper.api 7024406
+# Validate a single job URL
+python -m scraper.validate_jobs --url <url>
 
-# Validate job URLs from peviitor by CIF (head/content/browser)
-python3 -m scraper.validate_jobs 7024406 --mode head
-python3 -m scraper.validate_jobs 7024406 --mode content --dry-run
-python3 -m scraper.validate_jobs 7024406 --mode content --delete
+# Delete expired jobs from SOLR by CIF
+python -m scraper.validate_jobs <CIF> --delete
 ```
 
 ## Testing
 
 This project requires multiple levels of testing:
 
-1. **Unit Tests** — individual modules in isolation (`tests/unit`)
-2. **Integration Tests** — live APIs, skip-safe (`tests/integration`)
-3. **E2E Tests** — real careers page parse, skip-safe (`tests/e2e`)
-4. **Consistency Tests** — repo identity and conventions (`tests/consistency`)
+1. **Unit Tests** — test individual modules (`api.py`, `company.py`, `anaf.py`, ...) in isolation
+2. **Integration Tests** — test API interactions (ANAF, Peviitor, SOLR) in `tests/integration/`
+3. **E2E Tests** — test the full workflow against the real careers site in `tests/e2e/`
+4. **Consistency Tests** — verify repo/doc structure in `tests/consistency/`
 
 Run tests:
-
 ```bash
-python3 -m pytest tests/unit tests/consistency   # offline
-python3 -m pytest tests/integration              # live APIs (skip-safe)
-python3 -m pytest tests/e2e                      # real careers page (skip-safe)
-python3 -m pytest                                # everything
+pytest -q
 ```
 
 ## Temporary Files
 
-All temporary/scratch files go in `tmp/` inside the project root — never
-outside the project. `tmp/` is in `.gitignore` and will not be committed.
-
-## GitHub Actions
-
-- `job-seeker-ro-spider.yml` — scheduled scrape (cron) + manual dispatch.
-- `automation-testing.yml` — runs unit/consistency tests on every push.
-- `job-deep-validate.yml` — deep job-URL validation on demand.
-- `job-recovery-from-disaster.yml` — rebuild from backup on demand.
-- `automation-template-sync-check.yml` — weekly template-sync check.
+All temporary/scratch files must be placed in `tmp/` inside the project root
+(never outside the project). The `tmp/` directory is in `.gitignore` and will
+not be committed.

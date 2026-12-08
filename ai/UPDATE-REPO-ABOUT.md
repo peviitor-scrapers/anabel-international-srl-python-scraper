@@ -1,37 +1,27 @@
 # Update Repo About
 
-Keep the GitHub repository metadata up to date.
+`gh repo create` does NOT set any of this. Skipping it is not cosmetic --
+the consistency tests hit the GitHub API in CI and FAIL on the very first
+push if these are missing (test_topics.py, test_repo.py "GitHub Pages URL
+set in About").
 
 ## Description
-
-Scraper automat pentru locurile de muncă ANABEL INTERNATIONAL SRL (CIF: 7024406) — extrage
-de pe anabel-knitwear.com și publică pe peviitor.ro
-
-## Homepage
-
-https://peviitor-scrapers.github.io/anabel-international-srl-python-scraper/
+Scraper automat pentru locurile de muncă ANABEL INTERNATIONAL SRL (CIF: 7024406) — extrage de pe https://anabel-knitwear.com/careers/, validează via ANAF și publică pe peviitor.ro
 
 ## Topics (exactly 2, per TOPICS.md)
-
 - job-seeker-ro-spider
 - peviitor-ro
 
-## Workflow file
-
-`.github/workflows/job-seeker-ro-spider.yml`
-
-## How to apply
-
-```bash
-gh repo edit peviitor-scrapers/anabel-international-srl-python-scraper \
-  --description "Scraper automat pentru locurile de muncă ANABEL INTERNATIONAL SRL (CIF: 7024406) — extrage de pe anabel-knitwear.com și publică pe peviitor.ro" \
-  --homepage "https://peviitor-scrapers.github.io/anabel-international-srl-python-scraper/"
+## Homepage (About > Website) + GitHub Pages
+Required by `tests/consistency/test_repo.py` ("must have GitHub Pages URL
+set in About"). Set the homepage AND actually enable Pages -- setting only
+the homepage field leaves the URL 404ing:
+```
+gh repo edit <owner>/<repo> --add-topic job-seeker-ro-spider --add-topic peviitor-ro \
+  --homepage "https://<owner-lowercase>.github.io/<repo>/" \
+  --description "Scraper pentru ANABEL INTERNATIONAL SRL - peViitor.ro"
+gh api -X POST repos/<owner>/<repo>/pages -f build_type=legacy -f "source[branch]=main" -f "source[path]=/docs"
 ```
 
-## GitHub Pages
-
-- Source: branch `main`, path `/docs` (static site, no Pages workflow needed).
-- Builds automatically on every push to `main` (`build_type: legacy`).
-- Site: https://peviitor-scrapers.github.io/anabel-international-srl-python-scraper/
-- `docs/jobs.md` is regenerated on each scrape and served on the site.
-- Homepage on the repo points to the Pages URL (same as the EPAM template).
+## Workflow file
+`.github/workflows/scrape.yml`
