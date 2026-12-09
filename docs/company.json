@@ -3,9 +3,15 @@
   "company": "ANABEL INTERNATIONAL SRL",
   "brand": "ANABEL INTERNATIONAL",
   "status": "activ",
-  "location": ["Oradea"],
-  "website": ["https://anabel-knitwear.com"],
-  "career": ["https://anabel-knitwear.com/careers/"],
+  "location": [
+    "Oradea"
+  ],
+  "website": [
+    "https://anabel-knitwear.com"
+  ],
+  "career": [
+    "https://anabel-knitwear.com/careers/"
+  ],
   "scraperFile": "https://github.com/peviitor-scrapers/anabel-international-srl-python-scraper/actions/workflows/scrape.yml",
   "ownJobUrlPrefix": "https://anabel-knitwear.com/careers/"
 }

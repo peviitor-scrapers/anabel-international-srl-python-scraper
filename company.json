@@ -1,0 +1,91 @@
+{
+  "validatedAt": "2026-12-09T20:09:55.567373+00:00",
+  "source": "ANAF",
+  "brand": "ANABEL INTERNATIONAL",
+  "anaf": {
+    "cui": 7024406,
+    "name": "ANABEL INTERNATIONAL SRL",
+    "address": "JUD. BIHOR, MUN. ORADEA, STR. BACĂULUI, NR.10",
+    "registrationNumber": "J05/932/2000",
+    "phone": "0259436700",
+    "fax": "",
+    "postalCode": "410087",
+    "caenCode": "1413",
+    "iban": "",
+    "registrationState": "INREGISTRAT din data 26.01.2001",
+    "registrationDate": "1995-03-02",
+    "fiscalAuthority": "Administraţia Judeţeană a Finanţelor Publice Bihor",
+    "ownershipForm": "PROPR.PRIVATA-CAPITAL PRIVAT AUTOHTON",
+    "organizationForm": "PERSOANA JURIDICA",
+    "legalForm": "SOCIETATE COMERCIALĂ CU RĂSPUNDERE LIMITATĂ",
+    "vatRegistered": true,
+    "vatPeriods": [
+      {
+        "start": "2012-12-19",
+        "end": null,
+        "yearStart": "",
+        "message": ""
+      },
+      {
+        "start": "1995-03-02",
+        "end": "2012-07-31",
+        "yearStart": "",
+        "message": "Anularea înregistrarii în scopuri de TVA a fost efectuata din oficiu, potrivit dispozitiilor Art.153 alin.(9) lit.e) din Legea nr.571/2003 privind Codul fiscal, cu modificarile si completarile ulterioare"
+      }
+    ],
+    "cashBasisVat": false,
+    "cashBasisVatStart": "2013-04-01",
+    "cashBasisVatEnd": "2016-02-01",
+    "inactive": false,
+    "inactiveSince": null,
+    "reactivatedSince": null,
+    "splitVat": false,
+    "eFacturaRegistered": true,
+    "headquartersAddress": {
+      "street": "Str. Bacăului",
+      "number": "10",
+      "locality": "Mun. Oradea",
+      "county": "BIHOR",
+      "country": "",
+      "postalCode": "410087"
+    },
+    "fiscalAddress": {
+      "street": "",
+      "number": "",
+      "locality": "",
+      "county": "",
+      "country": "",
+      "postalCode": ""
+    },
+    "administrators": [],
+    "authorizedCaenCodes": [],
+    "onrcStatus": 0,
+    "onrcStatusLabel": "Funcțiune"
+  },
+  "peviitor": {
+    "id": "7024406",
+    "company": "ANABEL INTERNATIONAL SRL",
+    "brand": "ANABEL INTERNATIONAL",
+    "status": "activ",
+    "location": [
+      "Oradea"
+    ],
+    "website": [
+      "https://anabel-knitwear.com"
+    ],
+    "career": [
+      "https://anabel-knitwear.com/careers/"
+    ],
+    "lastScraped": "2026-12-07",
+    "scraperFile": "https://github.com/peviitor-scrapers/anabel-international-srl-python-scraper/actions/workflows/job-seeker-ro-spider.yml",
+    "_version_": 1883950482717671424,
+    "_root_": "7024406"
+  },
+  "summary": {
+    "company": "ANABEL INTERNATIONAL SRL",
+    "cif": "7024406",
+    "active": true,
+    "inactiveSince": null,
+    "address": "JUD. BIHOR, MUN. ORADEA, STR. BACĂULUI, NR.10"
+  }
+}
