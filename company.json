@@ -1,5 +1,5 @@
 {
-  "validatedAt": "2026-12-18T12:10:01.687558+00:00",
+  "validatedAt": "2026-12-19T11:38:00.071806+00:00",
   "source": "ANAF",
   "brand": "ANABEL INTERNATIONAL",
   "anaf": {
@@ -63,12 +63,12 @@
     "onrcStatusLabel": "Funcțiune"
   },
   "peviitor": {
-    "id": "7024406",
+    "id": "07024406",
     "company": "ANABEL INTERNATIONAL SRL",
     "brand": "ANABEL INTERNATIONAL",
     "status": "activ",
     "location": [
-      "Oradea"
+      "JUD. BIHOR, MUN. ORADEA, STR. BACĂULUI, NR.10"
     ],
     "website": [
       "https://anabel-knitwear.com"
@@ -76,10 +76,12 @@
     "career": [
       "https://anabel-knitwear.com/careers/"
     ],
-    "lastScraped": "2026-12-07",
-    "scraperFile": "https://github.com/peviitor-scrapers/anabel-international-srl-python-scraper/actions/workflows/job-seeker-ro-spider.yml",
-    "_version_": 1883950482717671424,
-    "_root_": "7024406"
+    "lastScraped": "2026-12-18",
+    "scraperFile": "https://github.com/peviitor-scrapers/anabel-international-srl-python-scraper/actions/workflows/scrape.yml",
+    "blocked": "no",
+    "noscraper": "no",
+    "_version_": 1884915815973650432,
+    "_root_": "07024406"
   },
   "summary": {
     "company": "ANABEL INTERNATIONAL SRL",
