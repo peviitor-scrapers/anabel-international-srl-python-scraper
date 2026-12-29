@@ -10,11 +10,11 @@
 | Location | JUD. BIHOR, MUN. ORADEA, STR. BACĂULUI, NR.10 |
 | Website | [https://anabel-knitwear.com](https://anabel-knitwear.com) |
 | Careers | [https://anabel-knitwear.com/careers/](https://anabel-knitwear.com/careers/) |
-| Last Scraped | 2026-12-27 |
+| Last Scraped | 2026-12-29 |
 
 ## Current Job Listings (2)
 
-_Generated: 2026-12-27T12:48:40.079501+00:00_
+_Generated: 2026-12-29T14:41:41.421314+00:00_
 
 ### Linking Operator
 
