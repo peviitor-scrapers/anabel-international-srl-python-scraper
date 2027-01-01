@@ -8,7 +8,7 @@ easy-to-skip steps like these.
 
 ## Before every push
 
-- [ ] **Run tests locally** (`pytest -q` / `npm test`) — don't rely on CI to
+- [ ] **Run tests locally** (`pytest -q`) — don't rely on CI to
       catch it first. CI failing on `main` means every scheduled run after
       it is red too, not just your push.
 - [ ] **`git status` before `git add`** — check what's actually staged,
@@ -29,11 +29,8 @@ easy-to-skip steps like these.
       Explain *why*, not just what — the next person reading it (including
       future-you, or an AI agent working from this file) should understand
       the reasoning without re-deriving it from the diff.
-- [ ] **Bump the version field to match** — `package.json` (Node) or
-      `pyproject.toml` (Python). The Node side has a test
-      (`tests/consistency/version.test.js`) that fails the build if these
-      drift; treat the same rule as binding on the Python side even without
-      an enforced test yet.
+- [ ] **Bump the version field to match** in `pyproject.toml`
+      (`tests/consistency/test_repo.py` fails the build if the two drift).
 - [ ] **Commit message prefix** — match what this fleet already uses:
       `fix:`, `feat:`, `refactor:`, `ci:`, `chore:`, `docs:`. Consistent
       prefixes are what make `git log --oneline` actually useful for
@@ -52,11 +49,11 @@ easy-to-skip steps like these.
       run regardless. A conflict anywhere else needs an actual look before
       picking a side.
 
-## Template-specific
+## Workflows and the shared template
 
-- [ ] If the fix belongs in `scrape.yml`/`tests.yml` logic and this repo
-      calls a `*-reusable.yml` from Brewtality-3-16 (check for `uses:
-      peviitor-scrapers/Brewtality-3-16/...` in the workflow file) — the fix
-      probably belongs in the **template's** reusable workflow, not a
-      one-off patch here. A patch here only fixes this repo; a fix in the
-      template reaches every derived scraper on its next scheduled run.
+- [ ] The workflows are **self-contained** (no `uses:` to another repository). A fix to
+      `scrape.yml` / `tests.yml` logic in one scraper does not reach the others: if it is a
+      general fix, make it in `template/` (documentation repository, chapter 21) too, and apply
+      it to the other scrapers one patch per repo.
+- [ ] A change to which sources a scraper reads goes in `config/scraper.json` -> `pipeline`,
+      not in the code.

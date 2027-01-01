@@ -1,7 +1,7 @@
 """Consistency test: the repository must have EXACTLY the 2 required topics
 -- plus, in the template's own checkout only, the extra "scraper-template"
 topic that marks it as a template on GitHub (this test used to run
-unconditionally and fail on every push to Brewtality-3-16 itself, since the
+unconditionally and fail on every push to the template itself, since the
 template legitimately carries 3 topics, not 2 -- caught via a live CI check
 during the Faza 4 audit, not by local pytest, which always skips this test
 for lack of GITHUB_REPOSITORY).

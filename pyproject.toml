@@ -3,8 +3,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "anabel-international-scraper"
-version = "0.4.1"
+name = "anabel-international-srl-python-scraper"
+version = "0.1.0"
 description = "Self-healing job scraper skeleton for peviitor.ro (Python counterpart of the *-nodejs-scraper template)"
 requires-python = ">=3.10"
 dependencies = [

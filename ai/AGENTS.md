@@ -2,8 +2,8 @@
 
 ## Project
 `peviitor-scraper-py` — self-healing job scraper skeleton for peviitor.ro
-(Python, `requests` + BeautifulSoup, pytest). The Python counterpart of the
-Brewtality-3-16 template (`scraper-js/`).
+(Python, `requests` + BeautifulSoup, pytest). The unified model: one scraper = a list of
+sources (see `scraper/sources.py` and chapter 21 of the documentation).
 
 ## Layout & what is generic vs. site-specific
 

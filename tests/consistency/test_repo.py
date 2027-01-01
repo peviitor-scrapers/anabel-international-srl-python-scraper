@@ -1,7 +1,7 @@
 """Consistency tests: root files, ai/ docs, workflow naming, changelog, gitignore.
 
 Adapted from the Python reference template's tests/consistency/test_repo.py,
-genericised for Brewtality-3-16 (no company-specific assertions). Two checks
+genericised for this template (no company-specific assertions). Two checks
 are intentionally soft-skipped, not hard-required, until the rest of the
 compliance-audit work lands in this same repo: the full ai/*.md doc set and
 the root community-health files (CODE_OF_CONDUCT.md/CONTRIBUTING.md/
@@ -56,7 +56,6 @@ COMMUNITY_HEALTH_FILES = ["CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "SECURITY.md"
 REQUIRED_WORKFLOWS = [
     "job-deep-validate.yml",
     "job-recovery-from-disaster.yml",
-    "automation-template-sync-check.yml",
     "automation-health-summary.yml",
 ]
 
@@ -130,7 +129,7 @@ def test_gitignore_excludes_python_artifacts():
 
 
 def _is_template_checkout() -> bool:
-    """True only in Brewtality-3-16 itself, never in a derived repo.
+    """True only in the template itself, never in a derived repo.
 
     setup.py always renames pyproject.toml's `name` away from
     "peviitor-scraper-template" as its very last content edit -- so this
@@ -144,7 +143,7 @@ def _is_template_checkout() -> bool:
 
 def test_commit_checklist_exists():
     if _is_template_checkout():
-        pytest.skip("this is the template itself -- COMMIT_CHECKLIST.md lives at the monorepo root, not here")
+        pytest.skip("this is the template itself")
     assert (ROOT / COMMIT_CHECKLIST_FILE).exists(), f"Missing {COMMIT_CHECKLIST_FILE}"
 
 

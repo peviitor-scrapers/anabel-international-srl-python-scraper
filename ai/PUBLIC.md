@@ -1,12 +1,11 @@
 # PUBLIC.md — Repository Must Be PUBLIC
 
-All scrapers derived from this Brewtality-3-16 template **MUST** be **PUBLIC** repositories.
+All scrapers derived from this template **MUST** be **PUBLIC** repositories.
 
 ## Why?
 
 - Peviitor is an open-source platform
 - Job data should be accessible to everyone
-- GitHub Pages requires public repos
 - Transparency builds trust
 
 ## Enforcement

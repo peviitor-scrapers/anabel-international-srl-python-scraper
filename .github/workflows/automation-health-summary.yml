@@ -1,10 +1,7 @@
 name: Weekly Health Summary
 
-# CANONICAL CALLER PATTERN — copy this whole file into a new company
-# scraper repo unchanged. Do NOT copy health-summary-reusable.yml itself;
-# that stays in this template repo and is referenced by tag (@v1) below, so
-# a fix here reaches every scraper on its next run instead of being
-# hand-applied N times.
+# Every Monday: a digest of the past week's runs and open issues, posted as an issue.
+# The script lives in this repository (.github/scripts/health_summary.py).
 
 on:
   schedule:
@@ -13,10 +10,14 @@ on:
 
 jobs:
   summary:
-    uses: peviitor-scrapers/Brewtality-3-16/.github/workflows/health-summary-reusable.yml@v1
-    # NOTE: this path is the template repo's ROOT .github/workflows/ folder,
-    # not scraper-py/.github/workflows/ — GitHub only resolves `uses:`
-    # references from a repo's root workflows directory.
+    runs-on: ubuntu-latest
     permissions:
       issues: write
       actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and post the weekly digest
+        run: python3 .github/scripts/health_summary.py
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}

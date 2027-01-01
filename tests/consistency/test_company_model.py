@@ -15,7 +15,7 @@ import requests
 
 from scraper.company import COMPANY_CIF, COMPANY_MODEL_FIELDS, validate_company_model
 
-# True only in the Brewtality-3-16 template itself, where setup.py hasn't
+# True only in the template itself, where setup.py hasn't
 # filled in a real CIF yet -- never in a derived repo.
 IS_TEMPLATE_CHECKOUT = "{{" in COMPANY_CIF
 
@@ -40,7 +40,7 @@ def test_company_model_fields_declares_id_and_company_as_required():
 
 def test_live_company_core_record_matches_the_model():
     if IS_TEMPLATE_CHECKOUT:
-        print("running in the Brewtality-3-16 template itself (CIF not yet filled in) -- skipping live check")
+        print("running in the template itself (CIF not yet filled in) -- skipping live check")
         return
 
     try:
@@ -65,7 +65,7 @@ def test_live_company_core_record_matches_the_model():
 
 def test_live_record_id_matches_this_scrapers_configured_cif():
     if IS_TEMPLATE_CHECKOUT:
-        print("running in the Brewtality-3-16 template itself (CIF not yet filled in) -- skipping live check")
+        print("running in the template itself (CIF not yet filled in) -- skipping live check")
         return
 
     try:

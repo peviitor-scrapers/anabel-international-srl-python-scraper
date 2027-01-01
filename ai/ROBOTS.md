@@ -9,8 +9,8 @@ general `User-agent: *`.
 | Path | Role |
 |---|---|
 | `https://anabel-knitwear.com/careers/` | Public list of open positions (server-rendered HTML) |
-| `` | Job sitemap — canonical `https://anabel-knitwear.com/careers/<slug>/` permalinks |
-| `https://anabel-knitwear.com/careers/<slug>/` | Individual job pages (only referenced, not fully crawled) |
+| `` | Job sitemap — canonical `https://anabel-knitwear.com/careers/#<slug>/` permalinks |
+| `https://anabel-knitwear.com/careers/#<slug>/` | Individual job pages (only referenced, not fully crawled) |
 
 ## Politeness (defaults — keep unless the site explicitly permits more)
 

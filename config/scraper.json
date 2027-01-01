@@ -25,29 +25,31 @@
     "Oradea"
   ],
   "defaultWorkmode": "on-site",
-  "ownJobUrlPrefix": "https://anabel-knitwear.com/careers/",
+  "ownJobUrlPrefix": "https://anabel-knitwear.com/careers/#",
   "sources": {
     "sitemap": "",
     "listing": "https://anabel-knitwear.com/careers/",
-    "jobArchive": "https://anabel-knitwear.com/careers/",
-    "openingsApi": "https://anabel-knitwear.com/wp-json/wp/v2/pages?slug=careers",
-    "openingsMarker": "current openings"
+    "jobArchive": "https://anabel-knitwear.com/careers/#"
   },
   "selectors": {
     "jobArticle": [
-      "",
       "[class*='job']",
       ".vacancy, .position, .listing-item"
     ],
     "jobTitle": [
-      "",
       "h1, h2, h3, h4",
       "[itemprop='title'], [aria-label]",
       "a"
     ],
     "jobMeta": [
-      "",
       "p, .meta, [class*='deadline']"
     ]
-  }
+  },
+  "pipeline": [
+    {
+      "type": "site",
+      "url": "https://anabel-knitwear.com/careers/",
+      "ownPrefix": "https://anabel-knitwear.com/careers/#"
+    }
+  ]
 }

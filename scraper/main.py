@@ -15,13 +15,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
-from . import api, browser, fetch, job_validator
+from . import api, browser, fetch, job_validator, sources
 from . import company as company_validation
 from .config import COMPANY_CIF, OWN_URL_PREFIX, company, scraper
 from .markdown_generator import generate_jobs_markdown
 from .parse import (
     iso_z,
-    find_openings,
     location_from_title,
     normalize_workmode,
     parse_deadline,
@@ -29,7 +28,7 @@ from .parse import (
     slugify,
     validate_ro_locations,
 )
-from .validate import assert_scrape_yielded_jobs, filter_valid_jobs
+from .validate import CanaryError, assert_scrape_yielded_jobs, filter_valid_jobs
 
 log = logging.getLogger("scraper.main")
 
@@ -108,85 +107,90 @@ def _match_sitemap_url_fuzzy(title: str, entries: list[dict]) -> str | None:
 
 
 def scrape_careers() -> list[dict]:
-    """ANABEL: read the "Current openings" section from the WordPress REST API.
+    listing_url = scraper["sources"]["listing"]
+    log.info("scraping %s ...", listing_url)
+    entries = fetch_sitemap_job_urls()
 
-    Site-specific on purpose (like e-infra / evolution): the openings are not job
-    cards, so the generic self-healing listing parser does not apply. When the
-    page is not recognised this RAISES instead of returning [], so nothing is
-    uploaded and nothing is deleted on a layout change.
-    """
-    api_url = scraper["sources"]["openingsApi"]
-    log.info("scraping %s ...", api_url)
-    resp = fetch.get(api_url, label="careers-api")
-    if resp.status_code != 200:
-        raise RuntimeError(f"Careers API error: {resp.status_code} for {api_url}")
-    pages = resp.json()
-    if not isinstance(pages, list) or not pages:
-        raise RuntimeError(f"Careers API returned no page for {api_url}")
-    content = (pages[0].get("content") or {}).get("rendered") or ""
-
-    openings = find_openings(
-        content,
-        scraper["sources"]["openingsMarker"],
-        scraper["sources"]["jobArchive"],
-        scraper["defaultLocation"],
-    )
-    if openings is None:
-        raise RuntimeError(
-            "ANABEL careers page no longer has a recognisable 'Current openings' section; "
-            "aborting without uploading or deleting anything."
-        )
-    jobs = [
-        {**o, "workmode": o.get("workmode") or scraper["defaultWorkmode"], "source": _CAREERS_SOURCE}
-        for o in openings
-    ]
-    log.info("found %d jobs on %s", len(jobs), _CAREERS_SOURCE)
-    return jobs
-
-
-def search_anofm(cif: str) -> list[dict]:
-    """Free public postings for this CIF from ANOFM (the state employment
-    agency), in addition to the company's own careers site. Port of
-    scraper-js's ``searchANOFM`` -- the Python template shipped without this
-    supplementary source since it was first written, even though the README
-    always documented both variants as targeting "a Romanian company's own
-    careers site + ANOFM". These are never treated as ``ownJobUrlPrefix``
-    jobs (they live under mediere.anofm.ro), so they're purely additive and
-    never touched by stale-job deletion.
-    """
-    jobs: list[dict] = []
     try:
-        payload = {
-            "current": 1,
-            "rowCount": 250,
-            "sort": {"created_at": "desc"},
-            "employer_tax_code": cif,
-        }
-        resp = fetch.post(
-            "https://mediere.anofm.ro/api/entity/vw_public_job_posting",
-            label="anofm",
-            json=payload,
-            headers={"Content-Type": "application/json"},
-        )
-        if not resp.ok:
-            log.info("ANOFM returned %d", resp.status_code)
-            return jobs
-        data = resp.json()
-        for row in data.get("rows") or []:
-            parts = [p.strip() for p in (row.get("address_locality_name") or "").split(">")]
-            location = parts[-1] if len(parts) > 1 else (parts[0] if parts else "")
-            job_id = row.get("id")
-            if not job_id or not row.get("occupation"):
+        html = browser.get_html(listing_url, label="listing", parse_ok=lambda h: bool(parse_listing(h)))
+        items = parse_listing(html)
+    except Exception as exc:  # noqa: BLE001
+        log.info("listing error: %s", exc)
+        items = []
+
+    jobs: list[dict] = []
+    if items:
+        archive = scraper["sources"]["jobArchive"]
+
+        # Resolve every item's URL in two passes so an exact sitemap match
+        # always wins a shared slug over a fuzzy one, regardless of which
+        # title the listing happens to put first:
+        #   pass 1 -- the scraped <a href> (ground truth) or an EXACT sitemap
+        #             slug match; these are trustworthy, so claim their URLs
+        #             immediately.
+        #   pass 2 -- only the items pass 1 couldn't resolve try the fuzzy
+        #             bounded-prefix fallback, and only win an unclaimed URL.
+        # Without this ordering, a longer, unrelated title that fuzzy-matches
+        # an earlier position in `entries` could claim a sitemap URL before
+        # the job that's an exact match for it even gets a turn -- e.g.
+        # "Reprezentant Medical si Vanzari - Veterinare" (no sitemap entry of
+        # its own, no anchor in the listing) grabbing "reprezentant-medical"
+        # ahead of the real "Reprezentant Medical" posting. Two jobs sharing
+        # one URL means one silently overwrites the other in SOLR.
+        resolved: dict[int, str] = {}
+        claimed_sitemap_urls: set[str] = set()
+        unresolved: list[int] = []
+        for i, item in enumerate(items):
+            # The real <a href> scraped from the page is ground truth -- prefer
+            # it over guessing. Sites whose permalink needs an ID the title
+            # can't reproduce (e.g. "/jobs/jr133930/software-architect/")
+            # silently 404 under the guess, which nothing else catches until
+            # job_validator's HEAD check below.
+            scraped_url = item.get("url")
+            if scraped_url:
+                resolved[i] = urljoin(listing_url, scraped_url)
                 continue
+            exact = _match_sitemap_url_exact(item["title"], entries)
+            if exact:
+                resolved[i] = exact
+                claimed_sitemap_urls.add(exact)
+            else:
+                unresolved.append(i)
+
+        for i in unresolved:
+            fuzzy = _match_sitemap_url_fuzzy(items[i]["title"], entries)
+            if fuzzy and fuzzy not in claimed_sitemap_urls:
+                resolved[i] = fuzzy
+                claimed_sitemap_urls.add(fuzzy)
+            else:
+                # Either no fuzzy match, or it points at a sitemap URL an
+                # exact match already claimed this run -- guess instead. A
+                # wrong guess 404s and _drop_dead_urls removes it: a safe
+                # failure (job missing this run) instead of an unsafe one
+                # (two jobs merged into one).
+                resolved[i] = f"{archive}{slugify(items[i]['title'])}/"
+
+        for i, item in enumerate(items):
             jobs.append({
-                "url": f"https://mediere.anofm.ro/app/module/mediere/job/{job_id}",
-                "title": row["occupation"],
-                "location": [location] if location else None,
-                "source": "ANOFM",
+                "url": resolved[i],
+                "title": item["title"],
+                "location": location_from_title(item["title"], scraper["defaultLocation"]),
+                "workmode": scraper["defaultWorkmode"],
+                "expirationdate": item.get("expirationdate"),
+                "source": _CAREERS_SOURCE,
             })
-        log.info("found %d jobs on ANOFM", len(jobs))
-    except Exception as exc:  # noqa: BLE001 - best-effort supplementary source
-        log.info("ANOFM error: %s", exc)
+    elif entries:
+        log.info("listing unreachable -- sitemap-only fallback (titles from slugs)")
+        for e in entries:
+            jobs.append({
+                "url": e["url"],
+                "title": e["slug"].replace("-", " ").title(),
+                "location": scraper["defaultLocation"],
+                "workmode": scraper["defaultWorkmode"],
+                "source": _CAREERS_SOURCE,
+            })
+
+    log.info("found %d jobs on %s", len(jobs), _CAREERS_SOURCE)
     return jobs
 
 
@@ -203,6 +207,12 @@ def _drop_dead_urls(jobs: list[dict]) -> list[dict]:
     the response) -- HEAD-only would have dropped every real job."""
     alive: list[dict] = []
     for job in jobs:
+        if "#" in job["url"]:
+            # page#slug: the source read that very page a moment ago this run. A second
+            # GET proves nothing new -- and on a site that sometimes blocks runners (403)
+            # it would drop real jobs.
+            alive.append(job)
+            continue
         result = job_validator.validate_by_content(job["url"])
         if result["status"] == "active":
             alive.append(job)
@@ -217,16 +227,26 @@ def _drop_dead_urls(jobs: list[dict]) -> list[dict]:
     return alive
 
 
+def _location(raw: dict) -> list[str] | None:
+    """Location rule: remote -> ["România"]; on-site/hybrid -> the city found, else the
+    company seat (defaultLocation)."""
+    if normalize_workmode(raw.get("workmode")) == "remote":
+        return ["România"]
+    seat = tuple(scraper.get("defaultLocation") or ())
+    return validate_ro_locations(raw.get("location"), fallback=seat) or None
+
+
 def _to_job_model(raw: dict, cif: str, company_name: str) -> dict:
     job = {
         "url": raw["url"],
         "title": raw["title"],
         "company": company_name,
         "cif": cif,
-        # No "România" fallback: a location the page does not give stays empty.
-        "location": validate_ro_locations(raw.get("location"), fallback=()) or None,
+        "location": _location(raw),
         "workmode": normalize_workmode(raw.get("workmode")),
         "expirationdate": raw.get("expirationdate") or None,
+        # salary exactly as the page writes it ("1-7300", "1 - 7300 RON"): never reformatted
+        "salary": raw["salary"].strip() if isinstance(raw.get("salary"), str) and raw["salary"].strip() else None,
         "date": iso_z(datetime.now(timezone.utc)),
         "status": "scraped",
     }
@@ -234,7 +254,7 @@ def _to_job_model(raw: dict, cif: str, company_name: str) -> dict:
 
 
 def _write_docs(company_name: str, cif: str, address: str, jobs: list[dict]) -> None:
-    """docs/jobs.md + docs/company.json -- the GitHub Pages source for this repo."""
+    """docs/jobs.md + docs/company.json -- the last run's jobs, readable on GitHub."""
     docs_company_data = {
         "id": cif,
         "company": company_name,
@@ -329,23 +349,29 @@ def run(*, dry_run: bool = False) -> int:
             "what left a real company entirely missing from peviitor's company core before)"
         )
 
-    log.info("=== Step 3: scrape ===")
-    raw_jobs = scrape_careers()
+    log.info("=== Step 3: scrape (sources: %s) ===", ", ".join(s["type"] for s in sources.pipeline()))
+    results = sources.run_sources(cif, scrape_careers, OWN_URL_PREFIX)
+    failed = [r for r in results if not r.ok]
+    if all(not r.ok for r in results):
+        raise CanaryError("every source failed -- aborting before any write: "
+                          + "; ".join(f"{r.kind}: {r.error}" for r in failed))
 
-    anofm_jobs = search_anofm(cif)
-    seen_urls = {j["url"] for j in raw_jobs}
-    for job in anofm_jobs:
-        if job["url"] not in seen_urls:
-            raw_jobs.append(job)
-            seen_urls.add(job["url"])
-    log.info("jobs from ANOFM: %d", len(anofm_jobs))
-    log.info("total jobs scraped (careers site + ANOFM): %d", len(raw_jobs))
+    raw_jobs, seen_urls = [], set()
+    for r in results:
+        for job in r.jobs:
+            if job["url"] not in seen_urls:
+                raw_jobs.append(job)
+                seen_urls.add(job["url"])
+    log.info("total jobs from the sources that worked: %d", len(raw_jobs))
 
-    assert_scrape_yielded_jobs(raw_jobs)  # canary
     valid_jobs, _ = filter_valid_jobs(raw_jobs)
-    assert_scrape_yielded_jobs(valid_jobs)  # everything failed validation -> also a canary
+    if raw_jobs:
+        assert_scrape_yielded_jobs(valid_jobs)  # everything failed validation -> canary
 
     jobs = [_to_job_model(j, cif, company_name) for j in valid_jobs]
+    # Still on the careers page = not gone, even if its live URL check failed just now
+    # (a 403 or a timeout is not proof the job is gone). Stale deletion uses this set.
+    found_urls = {j["url"] for j in jobs}
     jobs = _drop_dead_urls(jobs)
 
     log.info("=== Step 4: upsert ===")
@@ -361,7 +387,10 @@ def run(*, dry_run: bool = False) -> int:
     scraped_urls = {j["url"] for j in jobs}
     added = sorted(scraped_urls - all_existing)
     updated = sorted(scraped_urls & all_existing)
-    gone = sorted(own_existing - scraped_urls)
+    # Stale = in the index, under the prefix of a source that WORKED this run, not scraped now.
+    # A failed source deletes nothing.
+    ok_prefixes = [r.prefix for r in results if r.ok and r.prefix]
+    gone = sorted(u for u in all_existing - found_urls if any(u.startswith(p) for p in ok_prefixes))
 
     # Off by default -- deliberately, not by an unverified guess (see AGENTS.md).
     # Deletion is already scoped to ownJobUrlPrefix, so a shared CIF is never
@@ -406,6 +435,17 @@ def run(*, dry_run: bool = False) -> int:
     for u in gone[:10]:
         log.info("    - %s", u)
     log.info("jobs in SOLR after scrape:    %d", final["numFound"])
+
+    if not dry_run and jobs and scraper.get("postScrapeCheck", True):
+        in_index = {d.get("url") for d in final.get("docs", [])}
+        missing = sorted({j["url"] for j in jobs} - in_index)
+        if missing:
+            raise RuntimeError(f"post-scrape check: {len(missing)} uploaded job(s) are not in the index, "
+                               f"e.g. {missing[0]}")
+    if failed:
+        # The jobs from the sources that worked are uploaded; the run still fails, so the
+        # workflow opens its Issue.
+        raise CanaryError("source(s) failed: " + "; ".join(f"{r.kind}: {r.error}" for r in failed))
     return len(jobs)
 
 

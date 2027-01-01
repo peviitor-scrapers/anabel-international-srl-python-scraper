@@ -33,10 +33,6 @@ def isolated(monkeypatch, tmp_path):
         job_validator, "validate_by_content",
         lambda url, **kw: {"url": url, "status": "active", "httpStatus": 200, "title": None, "error": None},
     )
-    # ANOFM is a real network call (mediere.anofm.ro) -- stub it to empty by
-    # default so every pre-existing orchestration test stays a pure unit test;
-    # tests that care about ANOFM merging override this explicitly.
-    monkeypatch.setattr(main, "search_anofm", lambda cif: [])
     return tmp_path
 
 
@@ -214,86 +210,68 @@ class _FakeResp:
         pass
 
 
-# NOTE (ANABEL): the generic listing/sitemap URL-selection tests were removed together with the
-# generic scrape_careers(): this scraper reads the WordPress REST page instead, see
-# tests/test_openings.py. The sitemap helpers above are kept (unused) to stay close to the template.
+class TestScrapeCareersUrlSelection:
+    """A real permalink whose ID a title-slug guess could never reproduce
+    (e.g. "/jobs/jr133930/software-architect-fanduel-hybrid/") is exactly
+    what silently reached peviitor as a 404 before parse_listing scraped
+    real hrefs. The real URL must now win whenever it's present."""
 
-class TestSearchAnofm:
-    """Parity fix: the JS template always searched ANOFM by CIF as a
-    supplementary source in addition to the company's own careers site; the
-    Python template shipped without it since it was first written."""
-
-    def test_maps_anofm_rows_into_job_dicts(self, monkeypatch):
-        monkeypatch.setattr(main.fetch, "post", lambda url, **kw: _FakeJsonResp({
-            "rows": [
-                {"id": 123, "occupation": "Sudor", "address_locality_name": "Judet > Oras > Sat"},
-                {"id": 456, "occupation": "Electrician", "address_locality_name": "Bistrita"},
-            ]
-        }))
-
-        jobs = main.search_anofm("12345678")
-
-        assert jobs == [
+    def test_prefers_the_real_scraped_url_over_a_guessed_slug(self, monkeypatch, isolated):
+        monkeypatch.setattr(main.fetch, "get", lambda url, **kw: _FakeResp())
+        monkeypatch.setattr(main, "parse_listing", lambda html: [
             {
-                "url": "https://mediere.anofm.ro/app/module/mediere/job/123",
-                "title": "Sudor",
-                "location": ["Sat"],
-                "source": "ANOFM",
+                "title": "Software Architect - FanDuel, Hybrid",
+                "expirationdate": None,
+                "url": "/jobs/jr133930/software-architect-fanduel-hybrid/",
             },
-            {
-                "url": "https://mediere.anofm.ro/app/module/mediere/job/456",
-                "title": "Electrician",
-                "location": ["Bistrita"],
-                "source": "ANOFM",
-            },
-        ]
-
-    def test_returns_empty_list_on_non_ok_response(self, monkeypatch):
-        monkeypatch.setattr(main.fetch, "post", lambda url, **kw: _FakeJsonResp({}, ok=False))
-        assert main.search_anofm("12345678") == []
-
-    def test_returns_empty_list_and_does_not_raise_on_network_error(self, monkeypatch):
-        def boom(url, **kw):
-            raise ConnectionError("boom")
-
-        monkeypatch.setattr(main.fetch, "post", boom)
-        assert main.search_anofm("12345678") == []
-
-    def test_skips_rows_missing_id_or_occupation(self, monkeypatch):
-        monkeypatch.setattr(main.fetch, "post", lambda url, **kw: _FakeJsonResp({
-            "rows": [{"id": None, "occupation": "X"}, {"id": 1, "occupation": None}]
-        }))
-        assert main.search_anofm("12345678") == []
-
-    def test_run_merges_anofm_jobs_alongside_careers_site_jobs(self, monkeypatch, isolated):
-        monkeypatch.setattr(company_validation, "validate_and_get_company", lambda **kw: _active())
-        monkeypatch.setattr(main, "scrape_careers", lambda: [
-            {"url": "https://jobs.example.com/careers/x/", "title": "X"},
         ])
-        monkeypatch.setattr(main, "search_anofm", lambda cif: [
-            {"url": "https://mediere.anofm.ro/app/module/mediere/job/1", "title": "Y", "source": "ANOFM"},
+
+        jobs = main.scrape_careers()
+
+        assert jobs[0]["url"] == urljoin(
+            scraper["sources"]["listing"], "/jobs/jr133930/software-architect-fanduel-hybrid/"
+        )
+
+    def test_falls_back_to_a_guessed_slug_when_nothing_was_scraped(self, monkeypatch, isolated):
+        monkeypatch.setattr(main.fetch, "get", lambda url, **kw: _FakeResp())
+        monkeypatch.setattr(main, "parse_listing", lambda html: [
+            {"title": "Some Job", "expirationdate": None, "url": None},
         ])
-        upserted = []
-        monkeypatch.setattr(api, "upsert_jobs", lambda jobs: upserted.append(jobs))
 
-        main.run()
+        jobs = main.scrape_careers()
 
-        urls = {j["url"] for j in upserted[0]}
-        assert urls == {"https://jobs.example.com/careers/x/", "https://mediere.anofm.ro/app/module/mediere/job/1"}
+        assert jobs[0]["url"] == f'{scraper["sources"]["jobArchive"]}some-job/'
 
-    def test_run_does_not_duplicate_a_url_present_in_both_sources(self, monkeypatch, isolated):
-        shared_url = "https://jobs.example.com/careers/x/"
-        monkeypatch.setattr(company_validation, "validate_and_get_company", lambda **kw: _active())
-        monkeypatch.setattr(main, "scrape_careers", lambda: [{"url": shared_url, "title": "X"}])
-        monkeypatch.setattr(main, "search_anofm", lambda cif: [
-            {"url": shared_url, "title": "X (ANOFM copy)", "source": "ANOFM"},
+    def test_exact_sitemap_match_wins_over_an_earlier_fuzzy_match(self, monkeypatch, isolated):
+        """Regression for a real Antibiotice scrape: the sitemap only lists
+        "reprezentant-medical", but the listing page also carries a second,
+        genuinely different, unlinked posting whose slug happens to extend
+        that one ("reprezentant-medical-si-vanzari-veterinare"). Neither
+        article has an <a href>, so both fall to sitemap matching -- and the
+        longer title's slug is a bounded-prefix ("fuzzy") match for the
+        shorter one's exact sitemap entry. If that fuzzy match wins just
+        because its item is scraped first, the real "Reprezentant Medical"
+        posting is left without its own real URL and both jobs collapse onto
+        one SOLR document. An exact match must win the slot regardless of
+        item order, and the fuzzy-matched title must fall through to a
+        guessed (and here, 404ing) slug instead of stealing it."""
+        monkeypatch.setattr(main.fetch, "get", lambda url, **kw: _FakeResp())
+        monkeypatch.setattr(main, "parse_listing", lambda html: [
+            # Deliberately listed BEFORE its exact-match counterpart, since the
+            # bug only reproduces when the fuzzy-matching title is scraped first.
+            {"title": "Reprezentant Medical si Vanzari - Veterinare", "expirationdate": None, "url": None},
+            {"title": "Reprezentant Medical", "expirationdate": None, "url": None},
         ])
-        upserted = []
-        monkeypatch.setattr(api, "upsert_jobs", lambda jobs: upserted.append(jobs))
+        monkeypatch.setattr(main, "fetch_sitemap_job_urls", lambda: [
+            {"url": "https://jobs.example.com/careers/reprezentant-medical/", "slug": "reprezentant-medical"},
+        ])
 
-        main.run()
+        jobs = main.scrape_careers()
 
-        assert len(upserted[0]) == 1
+        urls = [j["url"] for j in jobs]
+        assert len(urls) == len(set(urls)), "two distinct postings must never share one URL"
+        assert jobs[1]["url"] == "https://jobs.example.com/careers/reprezentant-medical/"
+        assert jobs[0]["url"] == f'{scraper["sources"]["jobArchive"]}reprezentant-medical-si-vanzari-veterinare/'
 
 
 class _FakeJsonResp:
@@ -321,6 +299,35 @@ class TestDropDeadUrls:
         kept = main._drop_dead_urls(jobs)
 
         assert [j["title"] for j in kept] == ["Good"]
+
+    def test_fragment_urls_are_not_fetched_again(self, monkeypatch):
+        """page#slug URLs come from a page the source just read -- no second GET."""
+        def boom(url, **kw):
+            raise AssertionError(f"should not re-check {url}")
+        monkeypatch.setattr(job_validator, "validate_by_content", boom)
+        jobs = [{"url": "https://x.ro/cariere/#sudor", "title": "Sudor"}]
+        assert main._drop_dead_urls(jobs) == jobs
+
+    def test_a_failed_live_check_never_deletes_a_job_still_on_the_page(self, monkeypatch, isolated):
+        """403/timeout on the live check drops the job from this upload, but it is still
+        listed on the careers page, so it must not be deleted as stale."""
+        url = "https://jobs.example.com/careers/widget-engineer/"
+        monkeypatch.setattr(main, "OWN_URL_PREFIX", "https://jobs.example.com/careers/")
+        monkeypatch.setattr(company_validation, "validate_and_get_company", lambda **kw: _active())
+        monkeypatch.setattr(main, "scrape_careers", lambda: [{"url": url, "title": "Widget Engineer"}])
+        monkeypatch.setattr(
+            job_validator, "validate_by_content",
+            lambda u, **kw: {"url": u, "status": "error", "httpStatus": 403, "title": None, "error": "403"},
+        )
+        monkeypatch.setattr(api, "query_solr", lambda cif: {"numFound": 1, "docs": [{"url": url}]})
+        deleted = []
+        monkeypatch.setattr(api, "delete_job_by_url", lambda u: deleted.append(u))
+        monkeypatch.setattr(api, "upsert_jobs", lambda jobs: None)
+        monkeypatch.setitem(scraper, "staleJobDeletion", True)
+
+        main.run()
+
+        assert deleted == []
 
     def test_run_skips_upsert_when_every_job_fails_live_validation(self, monkeypatch, isolated):
         """404s must never reach peviitor -- and an empty array must never

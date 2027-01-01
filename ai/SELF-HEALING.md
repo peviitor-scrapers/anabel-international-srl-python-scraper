@@ -53,22 +53,6 @@ Install: `pip install -e ".[adaptive]"` (or `pip install scrapling`). Without it
 Scrapling saves its fingerprints to a file (`.scrapling` by default) — commit it
 so the fingerprints survive between CI runs, or accept a cold start each run.
 
-## JS ↔ Python parity
-
-The JS half (`../scraper-js/`) implements the **same cascade** in
-`scraper/self-healing.js` — Cheerio has no Scrapling equivalent, so JS does
-levels 1–4 by hand. The two are deliberately kept in step:
-
-| Concept | JS (`self-healing.js`) | Python (`self_healing.py`) |
-|---|---|---|
-| cascade primitive | `firstMatch(label, strategies)` | `first_match(label, strategies)` |
-| article locator | `locateArticles(html, selectors)` | `locate_articles(html, selectors)` |
-| JSON-LD | `jsonLdJobPostings($)` | `json_ld_job_postings(soup)` |
-| builders | `cssText`, `structuralText`, `regexText` | `css_text`, `structural_text`, `regex_text` |
-| adaptive | — (n/a) | `scrapling_text` |
-| validation | `validate.js` | `validate.py` |
-| canary | `assertScrapeYieldedJobs` | `assert_scrape_yielded_jobs` |
-
 ## Adding a field to a derived scraper
 
 1. Add its selector list to `selectors` in `config/scraper.json` (primary + 1–2 fallbacks).

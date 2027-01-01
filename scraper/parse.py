@@ -87,8 +87,7 @@ def validate_ro_locations(locations: list[str] | None,
                           fallback: tuple[str, ...] = ("România",)) -> list[str]:
     """Filters a job's location list down to entries that are either a bare
     "românia"/"romania" or a known Romanian city, normalizing the country
-    name's casing, and falls back to ``fallback`` (default ``["România"]``;
-    pass ``()`` to leave the location empty) when nothing survives.
+    name's casing, and falls back to ``["România"]`` when nothing survives.
     Port of scraper-js's ``transformJobsForSOLR`` location step -- without
     it, any location that doesn't exactly match the allowlist (or is simply
     missing) silently uploads as-is or gets dropped instead of degrading to
@@ -240,76 +239,3 @@ def parse_listing(html: str, selectors: dict | None = None) -> list[dict]:
     tag = f" [{', '.join(sorted(strategies))}]" if strategies else ""
     log.info("parse_listing: %d items via %s%s", len(items), articles.mode, tag)
     return items
-
-
-# ---------------------------------------------------------------------------
-# ANABEL INTERNATIONAL: openings come from the WordPress REST API, not from
-# job cards. The "Current openings" section is a list of <h4> titles, each
-# followed by a short text with "<City>, Romania". Every opening gets a stable
-# per-job URL on the careers page: <careers>/#<slug-of-title> (see
-# rules/job-data.md: persistent/shared-page jobs are keyed by #fragment).
-# ---------------------------------------------------------------------------
-
-_H4_RE = re.compile(r"<h4\b[^>]*>(.*?)</h4>", re.S | re.I)
-_ROMANIAN_CITY_RE = re.compile(
-    r"([A-Za-z\u0102\u00c2\u00ce\u0218\u021a\u0103\u00e2\u00ee\u0219\u021b]"
-    r"[\w\u0102\u00c2\u00ce\u0218\u021a\u0103\u00e2\u00ee\u0219\u021b.\- ]+),\s*Romania",
-    re.I,
-)
-
-
-_REMOTE_RE = re.compile(r"\b(remote|la distan[tț][aă]|work from home)\b", re.I)
-
-
-def _plain_text(fragment: str) -> str:
-    import html as _html
-    return _html.unescape(" ".join(re.sub(r"<[^>]+>", " ", fragment).split())).strip()
-
-
-def opening_url(careers_prefix: str, title: str) -> str:
-    """Stable URL of one opening: the careers page plus #slug (never changes for the same title)."""
-    return f"{careers_prefix}#{slugify(title) or 'job'}"
-
-
-def find_openings(content: str | None, marker: str, careers_prefix: str,
-                  default_location: list[str]) -> list[dict] | None:
-    """Openings of the page, or None when the page is not recognised.
-
-    None (not []) is deliberate: a layout change must never be read as "no open
-    jobs", because that would delete every published job.
-    """
-    if not content:
-        return None
-    head = content.lower().find(marker.lower())
-    if head < 0:
-        return None
-
-    section = content[head:]
-    jobs: list[dict] = []
-    seen: set[str] = set()
-    matches = list(_H4_RE.finditer(section))
-    for index, match in enumerate(matches):
-        title = _plain_text(match.group(1))
-        if not title:
-            continue
-        url = opening_url(careers_prefix, title)
-        if url in seen:
-            continue
-        seen.add(url)
-
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(section)
-        card_text = _plain_text(section[match.end():end])
-        job = {"url": url, "title": title}
-        if _REMOTE_RE.search(card_text):
-            # Remote job: no place to give. Location stays empty on purpose.
-            job["location"] = []
-            job["workmode"] = "remote"
-        else:
-            # On-site: city from the card, else the company's seat.
-            city = _ROMANIAN_CITY_RE.search(card_text)
-            job["location"] = [city.group(1).strip()] if city else list(default_location)
-        jobs.append(job)
-
-    if not jobs and "apply now" in section.lower():
-        return None
-    return jobs
