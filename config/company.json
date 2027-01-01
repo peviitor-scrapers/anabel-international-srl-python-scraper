@@ -6,5 +6,5 @@
   "location": ["Oradea"],
   "website": ["https://anabel-knitwear.com"],
   "career": ["https://anabel-knitwear.com/careers/"],
-  "scraperFile": "https://github.com/peviitor-scrapers/anabel-international-srl-python-scraper/actions/workflows/scrape.yml"
+  "scraperFile": "https://github.com/peviitor-scrapers/anabel-international-srl-python-scraper"
 }
